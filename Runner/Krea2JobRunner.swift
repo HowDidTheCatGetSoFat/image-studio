@@ -136,6 +136,10 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         args += ["--width", "\(job.width)", "--height", "\(job.height)"]
         args += ["--steps", "\(job.steps)"]
         args += ["--guidance", String(format: "%.2f", job.guidance)]
+        // Krea 2 content-filter bypass: scales the text-fusion projector's refusal layers
+        // (fork feature --krea2-uncensor). 1.0 = off; ~6.0 neutralises the refusal.
+        let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
+        if uncensor != 1.0 { args += ["--krea2-uncensor", String(format: "%.2f", uncensor)] }
         args += ["--output", ctx.outputFile]
 
         if job.seeds.isEmpty {

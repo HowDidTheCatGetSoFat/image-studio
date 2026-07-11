@@ -18,6 +18,10 @@ struct Krea2ParamsPanelView: View {
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
+    /// Krea 2 content-filter bypass strength (fork feature --krea2-uncensor).
+    /// Scales the text-fusion projector's refusal layers; 1.0 = off, ~6 neutralises it.
+    @AppStorage("krea2Uncensor") private var krea2Uncensor: Double = 1.0
+
     private var cfgOn: Bool {
         params.guidance != 1.0
     }
@@ -115,6 +119,22 @@ struct Krea2ParamsPanelView: View {
                 + "cost of a second forward pass per step."
         ) {
             guidanceRow
+        }
+
+        Divider()
+
+        SectionContainerView(
+            title: "Uncensor",
+            info: "Scales Krea 2's text-fusion projector refusal layers so explicit prompts render "
+                + "instead of being dodged (clothed / stylized). 1.0 = off (default filter); ~6 "
+                + "neutralises it. Higher can over-cook; drop it if output degrades."
+        ) {
+            HStack(spacing: 8) {
+                Slider(value: $krea2Uncensor, in: 1.0 ... 10.0, step: 0.5)
+                Text(krea2Uncensor == 1.0 ? "Off" : String(format: "%.1f×", krea2Uncensor))
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 44, alignment: .trailing)
+            }
         }
 
         Divider()
