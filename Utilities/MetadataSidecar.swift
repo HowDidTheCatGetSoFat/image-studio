@@ -467,6 +467,14 @@ enum MetadataSidecar {
         return try? decoder.decode(ZImageMetadata.self, from: data)
     }
 
+    nonisolated static func readMageFlow(for imagePath: String) -> MageFlowMetadata? {
+        let url = sidecarURL(for: imagePath)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(MageFlowMetadata.self, from: data)
+    }
+
     nonisolated static func readSeedVR2(for imagePath: String) -> SeedVR2Metadata? {
         let url = sidecarURL(for: imagePath)
         guard let data = try? Data(contentsOf: url) else { return nil }

@@ -11,6 +11,8 @@ struct GalleryItemDetailView: View {
     var onApplyKrea2Settings: ((Krea2Metadata) -> Void)?
     var onRemixZImage: ((ZImageMetadata) -> Void)?
     var onApplyZImageSettings: ((ZImageMetadata) -> Void)?
+    var onRemixMageFlow: ((MageFlowMetadata) -> Void)?
+    var onApplyMageFlowSettings: ((MageFlowMetadata) -> Void)?
     let onUseInImg2Img: (String) -> Void
     var onEditBoxesOverImage: ((Ideogram4Metadata, NSImage) -> Void)?
     var onShowFullSize: ((NSImage) -> Void)?
@@ -28,6 +30,8 @@ struct GalleryItemDetailView: View {
             ImageMetadataInfo(krea2Item: item) ?? ImageMetadataInfo(path: item.path)
         } else if item.zimageMetadata != nil {
             ImageMetadataInfo(zimageItem: item) ?? ImageMetadataInfo(path: item.path)
+        } else if item.mageFlowMetadata != nil {
+            ImageMetadataInfo(mageFlowItem: item) ?? ImageMetadataInfo(path: item.path)
         } else if item.seedVR2Metadata != nil {
             ImageMetadataInfo(seedVR2Item: item) ?? ImageMetadataInfo(path: item.path)
         } else {
@@ -80,6 +84,10 @@ struct GalleryItemDetailView: View {
                     Divider()
                     Button("Apply Settings") { onApplyZImageSettings?(correctedZImage(meta)) }
                     Button("Remix (new seed)") { onRemixZImage?(meta) }
+                } else if let meta = item.mageFlowMetadata {
+                    Divider()
+                    Button("Apply Settings") { onApplyMageFlowSettings?(correctedMageFlow(meta)) }
+                    Button("Remix (new seed)") { onRemixMageFlow?(meta) }
                 }
                 if let onUpscale {
                     Divider()
@@ -105,7 +113,7 @@ struct GalleryItemDetailView: View {
                 onApplySettings: applySettingsAction,
                 onRemix: remixAction,
                 onUseInImg2Img: item.ideogram4Metadata == nil && item.krea2Metadata == nil
-                    && item.zimageMetadata == nil
+                    && item.zimageMetadata == nil && item.mageFlowMetadata == nil
                     ? { onUseInImg2Img(item.path) } : nil,
                 onEditBoxes: editBoxesAction,
                 onRevealInFinder: {
@@ -173,6 +181,9 @@ struct GalleryItemDetailView: View {
         if let meta = item.zimageMetadata, let fn = onApplyZImageSettings {
             return { fn(correctedZImage(meta)) }
         }
+        if let meta = item.mageFlowMetadata, let fn = onApplyMageFlowSettings {
+            return { fn(correctedMageFlow(meta)) }
+        }
         // SeedVR2 upscale: replay from the source generation metadata folded into the
         // upscale's sidecar, so an upscale is as re-applicable as its original.
         if let src = item.seedVR2Metadata {
@@ -201,6 +212,7 @@ struct GalleryItemDetailView: View {
         if let meta = item.ideogram4Metadata { return { onRemixIdeogram(meta) } }
         if let meta = item.krea2Metadata, let fn = onRemixKrea2 { return { fn(meta) } }
         if let meta = item.zimageMetadata, let fn = onRemixZImage { return { fn(meta) } }
+        if let meta = item.mageFlowMetadata, let fn = onRemixMageFlow { return { fn(meta) } }
         if let src = item.seedVR2Metadata {
             if let meta = src.sourceFlux { return { onRemix(meta) } }
             if let meta = src.sourceIdeogram4 { return { onRemixIdeogram(meta) } }
@@ -220,6 +232,12 @@ struct GalleryItemDetailView: View {
     /// Restores the board from the item's gallery folder (the sidecar may predate
     /// foldering or carry a stale value), matching the Flux Apply-Settings behavior.
     private func correctedIdeogram(_ meta: Ideogram4Metadata) -> Ideogram4Metadata {
+        var corrected = meta
+        corrected.board = item.board == "Default" ? nil : item.board
+        return corrected
+    }
+
+    private func correctedMageFlow(_ meta: MageFlowMetadata) -> MageFlowMetadata {
         var corrected = meta
         corrected.board = item.board == "Default" ? nil : item.board
         return corrected

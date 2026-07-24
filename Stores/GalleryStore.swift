@@ -17,6 +17,7 @@ struct GalleryItem: Identifiable, Equatable {
     var ideogram4Metadata: Ideogram4Metadata?
     var krea2Metadata: Krea2Metadata?
     var zimageMetadata: ZImageMetadata?
+    var mageFlowMetadata: MageFlowMetadata?
     var seedVR2Metadata: SeedVR2Metadata?
     /// Lightroom-style cull verdict, persisted as an xattr on the file (see ``GalleryCulling``).
     var flag: PickFlag?
@@ -42,6 +43,7 @@ struct GalleryItem: Identifiable, Equatable {
         if name.hasPrefix("ideogram") { return .ideogram4 }
         if name.hasPrefix("krea2") { return .krea2 }
         if name.hasPrefix("zimage") { return .zimage }
+        if name.hasPrefix("mageflow") { return .mageFlow }
         if name.hasPrefix("seedvr2") {
             // Prefer the embedded source metadata (definitive, and correct even for a
             // chained upscale whose source filename is itself "seedvr2_…").
@@ -386,11 +388,13 @@ nonisolated private func scanDirectory(
         let ideogramMeta: Ideogram4Metadata?
         let krea2Meta: Krea2Metadata?
         let zimageMeta: ZImageMetadata?
+        let mageFlowMeta: MageFlowMetadata?
         let seedVR2Meta: SeedVR2Metadata?
         let priorHasMetadata = prior?.metadata != nil
             || prior?.ideogram4Metadata != nil
             || prior?.krea2Metadata != nil
             || prior?.zimageMetadata != nil
+            || prior?.mageFlowMetadata != nil
             || prior?.seedVR2Metadata != nil
         if let prior, prior.modifiedAt == modDate, priorHasMetadata {
             // Unchanged file already carrying sidecar metadata: skip the JSON re-read.
@@ -399,19 +403,25 @@ nonisolated private func scanDirectory(
             ideogramMeta = prior.ideogram4Metadata
             krea2Meta = prior.krea2Metadata
             zimageMeta = prior.zimageMetadata
+            mageFlowMeta = prior.mageFlowMetadata
             seedVR2Meta = prior.seedVR2Metadata
         } else {
             // New or changed file — or one whose sidecar hadn't landed yet when last
             // scanned (batch sidecars are written just after the PNG), so retry the read.
             // Z-Image is probed by filename prefix first — its sidecar shares the FLUX
             // shape closely enough that a blind FLUX decode could mis-claim it.
+            // Mage Flow shares Krea 2's sidecar JSON shape, so it MUST be probed by
+            // filename prefix before the (blind) Krea 2 decode, else it mis-claims it.
+            let isMageFlowFile = url.lastPathComponent.lowercased().hasPrefix("mageflow")
+            mageFlowMeta = isMageFlowFile ? MetadataSidecar.readMageFlow(for: url.path) : nil
             let isZImageFile = url.lastPathComponent.lowercased().hasPrefix("zimage")
-            zimageMeta = isZImageFile ? MetadataSidecar.readZImage(for: url.path) : nil
-            fluxMeta = zimageMeta == nil ? MetadataSidecar.read(for: url.path) : nil
-            ideogramMeta = fluxMeta == nil && zimageMeta == nil ? MetadataSidecar.readIdeogram4(for: url.path) : nil
-            krea2Meta = fluxMeta == nil && ideogramMeta == nil && zimageMeta == nil
+            zimageMeta = mageFlowMeta == nil && isZImageFile ? MetadataSidecar.readZImage(for: url.path) : nil
+            fluxMeta = mageFlowMeta == nil && zimageMeta == nil ? MetadataSidecar.read(for: url.path) : nil
+            ideogramMeta = fluxMeta == nil && zimageMeta == nil && mageFlowMeta == nil
+                ? MetadataSidecar.readIdeogram4(for: url.path) : nil
+            krea2Meta = fluxMeta == nil && ideogramMeta == nil && zimageMeta == nil && mageFlowMeta == nil
                 ? MetadataSidecar.readKrea2(for: url.path) : nil
-            seedVR2Meta = fluxMeta == nil && ideogramMeta == nil && krea2Meta == nil && zimageMeta == nil
+            seedVR2Meta = fluxMeta == nil && ideogramMeta == nil && krea2Meta == nil && zimageMeta == nil && mageFlowMeta == nil
                 ? MetadataSidecar.readSeedVR2(for: url.path) : nil
         }
         // Flags/ratings live in xattrs and never change the file's mtime, so the
@@ -425,6 +435,7 @@ nonisolated private func scanDirectory(
             ideogram4Metadata: ideogramMeta,
             krea2Metadata: krea2Meta,
             zimageMetadata: zimageMeta,
+            mageFlowMetadata: mageFlowMeta,
             seedVR2Metadata: seedVR2Meta,
             flag: GalleryCulling.readFlag(path: url.path),
             rating: GalleryCulling.readRating(path: url.path)

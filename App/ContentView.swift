@@ -215,10 +215,12 @@ struct ContentView: View {
             onApplyKrea2Settings: { meta in applyKrea2(meta, newSeed: false) },
             onRemixZImage: { meta in applyZImage(meta, newSeed: true); generate() },
             onApplyZImageSettings: { meta in applyZImage(meta, newSeed: false) },
+            onRemixMageFlow: { meta in applyMageFlow(meta, newSeed: true); generate() },
+            onApplyMageFlowSettings: { meta in applyMageFlow(meta, newSeed: false) },
             onUseInImg2Img: useInImg2Img,
             onCancel: {
                 runner.cancel(); ideogram4Runner.cancel(); krea2Runner.cancel()
-                zimageRunner.cancel(); seedVR2Runner.cancel()
+                zimageRunner.cancel(); mageFlowRunner.cancel(); seedVR2Runner.cancel()
             },
             onClear: clearPreview,
             onEditBoxesOverImage: editBoxesOverImage,
@@ -1065,6 +1067,11 @@ struct ContentView: View {
     private func applyZImage(_ meta: ZImageMetadata, newSeed: Bool) {
         params.model = meta.resolvedVariant
         zimageParams.apply(metadata: meta, newSeed: newSeed)
+    }
+
+    private func applyMageFlow(_ meta: MageFlowMetadata, newSeed: Bool) {
+        params.model = meta.resolvedVariant
+        mageFlowParams.apply(metadata: meta, newSeed: newSeed)
     }
 
     /// Loads the image's bounding boxes (and dimensions) into the live Ideogram

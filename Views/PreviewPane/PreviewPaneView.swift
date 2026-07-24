@@ -26,6 +26,8 @@ struct PreviewPaneView: View {
     var onApplyKrea2Settings: ((Krea2Metadata) -> Void)?
     var onRemixZImage: ((ZImageMetadata) -> Void)?
     var onApplyZImageSettings: ((ZImageMetadata) -> Void)?
+    var onRemixMageFlow: ((MageFlowMetadata) -> Void)?
+    var onApplyMageFlowSettings: ((MageFlowMetadata) -> Void)?
     let onUseInImg2Img: (String) -> Void
     let onCancel: () -> Void
     let onClear: () -> Void
@@ -198,6 +200,8 @@ struct PreviewPaneView: View {
                         onApplyKrea2Settings: onApplyKrea2Settings,
                         onRemixZImage: onRemixZImage,
                         onApplyZImageSettings: onApplyZImageSettings,
+                        onRemixMageFlow: onRemixMageFlow,
+                        onApplyMageFlowSettings: onApplyMageFlowSettings,
                         onUseInImg2Img: onUseInImg2Img,
                         onEditBoxesOverImage: onEditBoxesOverImage,
                         onShowFullSize: onShowFullSize,
