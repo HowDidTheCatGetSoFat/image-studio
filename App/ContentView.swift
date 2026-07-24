@@ -290,7 +290,7 @@ struct ContentView: View {
 
     /// Split into two chains: SwiftUI's type-checker times out on a single modifier
     /// chain this long, so the queue/runner observers live in a second property.
-    private var bodyBase: some View {
+    private var bodyBaseSheets: some View {
         mainContent
             .sheet(isPresented: $showingOutputDirPrompt) {
                 OutputDirectoryPromptView(isPresented: $showingOutputDirPrompt)
@@ -520,6 +520,10 @@ struct ContentView: View {
             NotepadView()
                 .environment(settings)
         }
+    }
+
+    private var bodyBase: some View {
+        bodyBaseSheets
         .onChange(of: runner.activeJob?.id) { _, id in
             guard let id, let job = store.jobs.first(where: { $0.id == id }) else { return }
             selectedGalleryItem = nil
@@ -539,6 +543,11 @@ struct ContentView: View {
             guard let id, let job = zimageStore.jobs.first(where: { $0.id == id }) else { return }
             selectedGalleryItem = nil
             previewState = .activeZImageJob(job)
+        }
+        .onChange(of: mageFlowRunner.activeJob?.id) { _, id in
+            guard let id, let job = mageFlowStore.jobs.first(where: { $0.id == id }) else { return }
+            selectedGalleryItem = nil
+            previewState = .activeMageFlowJob(job)
         }
         .onChange(of: seedVR2Runner.activeJob?.id) { _, id in
             guard let id, let job = seedVR2Store.jobs.first(where: { $0.id == id }) else { return }
@@ -701,6 +710,20 @@ struct ContentView: View {
                     .environment(zimageRunner)
                     .environment(settings)
                     .environment(coordinator)
+                } else if params.modelFamily == .mageFlow {
+                    MageFlowQueueDrawerView(selectedJob: Binding(
+                        get: {
+                            if case let .activeMageFlowJob(j) = previewState { return j }
+                            return nil
+                        },
+                        set: { job in
+                            if let j = job { previewState = .activeMageFlowJob(j) }
+                        }
+                    ))
+                    .environment(mageFlowStore)
+                    .environment(mageFlowRunner)
+                    .environment(settings)
+                    .environment(coordinator)
                 } else {
                     QueueDrawerView(selectedJob: Binding(
                         get: {
@@ -849,6 +872,7 @@ struct ContentView: View {
                     ideogramParams.seed = -1
                     krea2Params.seed = -1
                     zimageParams.seed = -1
+                    mageFlowParams.seed = -1
                 } label: {
                     Image(systemName: "xmark.circle.fill").font(.caption2)
                 }
@@ -1126,6 +1150,8 @@ struct ContentView: View {
             previewState = .activeKrea2Job(j)
         } else if let j = zimageRunner.activeJob {
             previewState = .activeZImageJob(j)
+        } else if let j = mageFlowRunner.activeJob {
+            previewState = .activeMageFlowJob(j)
         } else if let j = seedVR2Runner.activeJob {
             previewState = .activeSeedVR2Job(j)
         } else {
