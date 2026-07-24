@@ -176,6 +176,53 @@ nonisolated struct ZImageMetadata: Codable {
     }
 }
 
+// MARK: - Mage Flow metadata
+
+nonisolated struct MageFlowMetadata: Codable {
+    @MainActor static func from(job: MageFlowJob) -> Self {
+        Self(
+            modelVariant: job.modelVariant,
+            prompt: job.prompt,
+            negativePrompt: job.negativePrompt.isEmpty ? nil : job.negativePrompt,
+            seed: job.resolvedSeed ?? job.seed,
+            steps: job.steps,
+            guidance: job.guidance,
+            width: job.width,
+            height: job.height,
+            quantize: job.quantize,
+            imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
+            imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            board: job.board.isEmpty ? nil : job.board,
+            generatedAt: job.completedAt ?? Date(),
+            startedAt: job.startedAt,
+            log: job.log.isEmpty ? nil : job.log
+        )
+    }
+
+    /// Which Mage Flow variant produced the image. Optional so sidecars written
+    /// before the field decode; defaults to Turbo on read.
+    var modelVariant: FluxModelVariant?
+    var prompt: String
+    var negativePrompt: String?
+    var seed: Int
+    var steps: Int
+    var guidance: Double
+    var width: Int
+    var height: Int
+    var quantize: Int
+    var imagePath: String?
+    var imageStrength: Double?
+    var board: String?
+    var generatedAt: Date
+    var startedAt: Date?
+    var log: String?
+
+    /// Resolved variant, defaulting to Turbo for pre-field sidecars.
+    var resolvedVariant: FluxModelVariant {
+        modelVariant ?? .mageFlowTurbo
+    }
+}
+
 // MARK: - SeedVR2 metadata
 
 /// The pre-upscale generation metadata resolved from a source image's sidecar.
@@ -362,6 +409,15 @@ enum MetadataSidecar {
     }
 
     static func writeZImage(_ metadata: ZImageMetadata, for imagePath: String) {
+        let url = sidecarURL(for: imagePath)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(metadata) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func writeMageFlow(_ metadata: MageFlowMetadata, for imagePath: String) {
         let url = sidecarURL(for: imagePath)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

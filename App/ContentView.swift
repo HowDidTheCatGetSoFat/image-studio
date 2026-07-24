@@ -717,6 +717,8 @@ struct ContentView: View {
                     krea2Params.isReadyToGenerate(settings: settings)
                 case .zimage:
                     zimageParams.isReadyToGenerate(settings: settings)
+                case .mageFlow:
+                    false // not yet selectable in the picker
                 case .seedvr2:
                     false // upscaler — never the picker-selected family
                 }
@@ -737,6 +739,7 @@ struct ContentView: View {
                     case .ideogram4: ideogramParams.seed == -1
                     case .krea2: krea2Params.seed == -1
                     case .zimage: zimageParams.seed == -1
+                    case .mageFlow: false
                     case .seedvr2: false
                     }
                     if seedIsRandom {
@@ -800,6 +803,7 @@ struct ContentView: View {
         case .ideogram4: ideogramParams.seed != -1
         case .krea2: krea2Params.seed != -1
         case .zimage: zimageParams.seed != -1
+        case .mageFlow: false
         case .seedvr2: false
         }
     }
@@ -1249,6 +1253,8 @@ struct ContentView: View {
         NSApp.keyWindow?.makeFirstResponder(nil)
 
         switch params.modelFamily {
+        case .mageFlow:
+            return // not yet selectable in the picker; generation wired in a follow-up
         case .flux:
             guard !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty,
                   !params.isEditMode || !params.editImagePaths.isEmpty else { return }

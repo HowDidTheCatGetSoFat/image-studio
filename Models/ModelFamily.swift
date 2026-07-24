@@ -8,6 +8,10 @@ enum ModelFamily: String, CaseIterable, Codable {
     /// share one generation pipeline (see ``ZImageJobRunner``). The specific
     /// variant a job used is carried on ``ZImageJob/modelVariant``.
     case zimage = "Z-Image"
+    /// Mage Flow family (Microsoft) — text-to-image with base / RL / distilled Turbo
+    /// variants, carried on ``MageFlowJob/modelVariant``. Available when the configured
+    /// mflux backend ships `mflux-generate-mage-flow` (mflux-cv today).
+    case mageFlow = "Mage Flow"
     /// SeedVR2 upscaler. Not a model-picker family — it's an action applied to an
     /// existing image (see ``SeedVR2JobRunner``). Present only so its runner has a
     /// distinct ``GenerationCoordinator`` gate identity (serializes against the

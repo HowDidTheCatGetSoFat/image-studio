@@ -245,6 +245,19 @@ def _construct_model(req):
         variant = req.get("model_variant_raw", "z-image-turbo")
         config = ModelConfig.z_image_turbo() if "turbo" in variant else ModelConfig.z_image()
         return ZImage(model_config=config, model_path=req["model"], **kwargs)
+    if family == "mage_flow":
+        from mflux.models.mage_flow import MageFlow
+
+        # Mage Flow selects base / RL / Turbo from model_variant_raw and does not
+        # accept LoRA, so it is built with config + path + quantize only.
+        variant = req.get("model_variant_raw", "mage-flow-turbo")
+        if "turbo" in variant:
+            config = ModelConfig.mage_flow_turbo()
+        elif "base" in variant:
+            config = ModelConfig.mage_flow_base()
+        else:
+            config = ModelConfig.mage_flow()
+        return MageFlow(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     raise RuntimeError(f"unknown family: {family}")
 
 
@@ -261,6 +274,10 @@ def _latent_creator(family):
         from mflux.models.z_image.latent_creator import ZImageLatentCreator
 
         return ZImageLatentCreator
+    if family == "mage_flow":
+        from mflux.models.mage_flow.latent_creator import MageFlowLatentCreator
+
+        return MageFlowLatentCreator
     from mflux.models.flux2.latent_creator.flux2_latent_creator import Flux2LatentCreator
 
     return Flux2LatentCreator

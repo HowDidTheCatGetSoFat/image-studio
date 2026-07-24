@@ -47,6 +47,14 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-ideogram4")
     }
 
+    /// Returns the full path to mflux-generate-mage-flow given a binary directory.
+    /// Present only in mflux-cv today; absent on upstream mflux (like Ideogram 4).
+    static func mfluxGenerateMageFlow(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-mage-flow") }
+        let path = "\(dir)/mflux-generate-mage-flow"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-mage-flow")
+    }
+
     /// Returns the full path to mflux-generate-krea2 given a binary directory.
     static func mfluxGenerateKrea2(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-krea2") }

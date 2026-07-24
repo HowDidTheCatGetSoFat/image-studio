@@ -61,6 +61,8 @@ struct ParamsPanelView: View {
                     Krea2ParamsPanelView(params: krea2Params)
                 case .zimage:
                     ZImageParamsPanelView(params: zimageParams)
+                case .mageFlow:
+                    EmptyView() // params panel wired in a follow-up; family not yet in the picker
                 case .seedvr2:
                     EmptyView() // upscaler has no params panel — driven by the Upscale sheet
                 }

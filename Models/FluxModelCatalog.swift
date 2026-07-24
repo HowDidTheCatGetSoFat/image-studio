@@ -9,6 +9,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     case krea2
     case zimageTurbo = "z-image-turbo"
     case zimage = "z-image"
+    case mageFlowTurbo = "mage-flow-turbo"
+    case mageFlow = "mage-flow"
+    case mageFlowBase = "mage-flow-base"
     case custom
 
     /// Flux.2 variants only — used for base-model pickers and LoRA sections.
@@ -18,7 +21,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
 
     /// All non-custom models shown in Settings → Models.
     static var allModels: [Self] {
-        builtIn + [.ideogram4, .krea2, .zimageTurbo, .zimage]
+        builtIn + [.ideogram4, .krea2, .zimageTurbo, .zimage, .mageFlowTurbo, .mageFlow, .mageFlowBase]
     }
 
     /// Returns true if the HF hub model directory is fully downloaded: no in-flight
@@ -77,8 +80,19 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         self == .zimageTurbo
     }
 
+    /// All Mage Flow variants (base + RL + distilled Turbo). They share the
+    /// ``.mageFlow`` ``ModelFamily`` and one generation pipeline.
+    var isMageFlow: Bool {
+        self == .mageFlowTurbo || self == .mageFlow || self == .mageFlowBase
+    }
+
+    /// The distilled/few-step Mage Flow Turbo specifically (guidance 1.0, no CFG).
+    var isMageFlowTurbo: Bool {
+        self == .mageFlowTurbo
+    }
+
     var isFlux: Bool {
-        !isIdeogram4 && !isKrea2 && !isZImage && self != .custom
+        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && self != .custom
     }
 
     var displayName: String {
@@ -91,12 +105,15 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "Krea 2 Turbo"
         case .zimageTurbo: "Z-Image Turbo"
         case .zimage: "Z-Image"
+        case .mageFlowTurbo: "Mage Flow Turbo"
+        case .mageFlow: "Mage Flow"
+        case .mageFlowBase: "Mage Flow Base"
         case .custom: "Custom Model"
         }
     }
 
     var isDistilled: Bool {
-        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo
+        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo || self == .mageFlowTurbo
     }
 
     var defaultSteps: Int {
@@ -105,6 +122,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: 8 // turbo reference default
         case .zimageTurbo: 9 // mflux z-image-turbo default
         case .zimage: 50 // mflux z-image default
+        case .mageFlowTurbo: 4 // mflux mage-flow-turbo default
+        case .mageFlow: 20 // RL-enhanced default
+        case .mageFlowBase: 30 // base default
         default: isDistilled ? 4 : 50
         }
     }
@@ -115,12 +135,14 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: 1.0 // turbo reference (CFG 1.0)
         case .zimageTurbo: 1.0 // guidance-free turbo (model forces guidance 0)
         case .zimage: 3.5 // base model classifier-free guidance
+        case .mageFlowTurbo: 1.0 // turbo runs at guidance 1.0 (no CFG)
+        case .mageFlow, .mageFlowBase: 5.0 // classifier-free guidance
         default: isDistilled ? 1.0 : 3.5
         }
     }
 
     var supportsNegativePrompt: Bool {
-        self == .custom || self == .zimage
+        self == .custom || self == .zimage || self == .mageFlow || self == .mageFlowBase
     }
 
     /// Soft cap (in estimated tokens) for the prompt field, or `nil` to hide the
@@ -132,6 +154,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         switch self {
         case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B, .krea2: 512
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
         case .ideogram4, .custom: nil
         }
     }
@@ -143,6 +166,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .ideogram4: 28.0 // FP8 checkpoint
         case .krea2: 27.0 // krea/Krea-2-Turbo (~26.6 GB bf16)
         case .zimageTurbo, .zimage: 20.0 // 6.15B DiT + Qwen3-4B encoder + VAE, bf16
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase: 17.5 // ~17.5 GB bf16
         case .custom: 0
         }
     }
@@ -156,6 +180,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea/Krea-2-Turbo" // official repo; rawValue "krea2" is reserved for local paths/keys
         case .zimageTurbo: "Tongyi-MAI/Z-Image-Turbo"
         case .zimage: "Tongyi-MAI/Z-Image"
+        case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
+        case .mageFlow: "microsoft/Mage-Flow"
+        case .mageFlowBase: "microsoft/Mage-Flow-Base"
         default: rawValue
         }
     }
@@ -176,6 +203,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea/Krea-2-Turbo"
         case .zimageTurbo: "Tongyi-MAI/Z-Image-Turbo"
         case .zimage: "Tongyi-MAI/Z-Image"
+        case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
+        case .mageFlow: "microsoft/Mage-Flow"
+        case .mageFlowBase: "microsoft/Mage-Flow-Base"
         case .custom: nil
         }
     }
@@ -191,6 +221,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea-2-turbo"
         case .zimageTurbo: "z-image-turbo"
         case .zimage: "tongyi-mai--z-image"
+        case .mageFlowTurbo: "mage-flow-turbo"
+        case .mageFlow: "microsoft--mage-flow"
+        case .mageFlowBase: "mage-flow-base"
         case .custom: ""
         }
     }
@@ -263,6 +296,14 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             case 4: return 10
             case 8: return 14
             default: return 20
+            }
+        }
+        // Mage Flow quantizes the transformer; the Qwen3-VL encoder + VAE stay BF16.
+        if isMageFlow {
+            switch quantize {
+            case 4: return 10
+            case 8: return 14
+            default: return 17
             }
         }
         let factor: Double = quantize == 4 ? 0.25 : quantize == 8 ? 0.5 : 1.0
