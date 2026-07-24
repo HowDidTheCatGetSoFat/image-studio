@@ -66,6 +66,9 @@ struct ModelPickerView: View {
                     modelMenuButton("Krea 2 Turbo", value: .krea2)
                     modelMenuButton("Z-Image Turbo", value: .zimageTurbo)
                     modelMenuButton("Z-Image", value: .zimage)
+                    modelMenuButton("Mage Flow Turbo", value: .mageFlowTurbo)
+                    modelMenuButton("Mage Flow", value: .mageFlow)
+                    modelMenuButton("Mage Flow Base", value: .mageFlowBase)
                     Divider()
                     modelMenuButton("Custom…", value: .custom)
                 } label: {

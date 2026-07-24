@@ -19,5 +19,5 @@ enum ModelFamily: String, CaseIterable, Codable {
     case seedvr2 = "SeedVR2"
 
     /// Families the user can pick and generate with (excludes the upscaler).
-    static let generative: [Self] = [.flux, .ideogram4, .krea2, .zimage]
+    static let generative: [Self] = [.flux, .ideogram4, .krea2, .zimage, .mageFlow]
 }

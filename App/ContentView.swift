@@ -33,6 +33,8 @@ struct ContentView: View {
     @Environment(Krea2JobRunner.self) private var krea2Runner
     @Environment(ZImageJobStore.self) private var zimageStore
     @Environment(ZImageJobRunner.self) private var zimageRunner
+    @Environment(MageFlowJobStore.self) private var mageFlowStore
+    @Environment(MageFlowJobRunner.self) private var mageFlowRunner
     @Environment(SeedVR2JobStore.self) private var seedVR2Store
     @Environment(SeedVR2JobRunner.self) private var seedVR2Runner
     @Environment(GenerationCoordinator.self) private var coordinator
@@ -55,6 +57,7 @@ struct ContentView: View {
     @State private var ideogramParams = Ideogram4ParamsPanelState()
     @State private var krea2Params = Krea2ParamsPanelState()
     @State private var zimageParams = ZImageParamsPanelState()
+    @State private var mageFlowParams = MageFlowParamsPanelState()
     /// Armed in `onAppear` when restoring the last-used model will change
     /// `params.model` away from its initial default. Swallows the resulting
     /// `onChange(of: params.model)` so the interactive "switch model → reset to
@@ -81,7 +84,7 @@ struct ContentView: View {
 
     private var isAnyStoreRunning: Bool {
         store.isRunning || ideogram4Store.isRunning || krea2Store.isRunning
-            || zimageStore.isRunning || seedVR2Store.isRunning
+            || zimageStore.isRunning || mageFlowStore.isRunning || seedVR2Store.isRunning
     }
 
     /// Every image currently attached to an img2img / edit drop area, across the
@@ -99,7 +102,8 @@ struct ContentView: View {
     private var paramsPane: some View {
         ParamsPanelView(
             params: params, ideogramParams: ideogramParams,
-            krea2Params: krea2Params, zimageParams: zimageParams
+            krea2Params: krea2Params, zimageParams: zimageParams,
+            mageFlowParams: mageFlowParams
         )
         .frame(width: 350)
         .frame(maxHeight: .infinity)
@@ -113,6 +117,7 @@ struct ContentView: View {
                 if params.model.isIdeogram4 { return ideogramParams.quantize }
                 if params.model.isKrea2 { return krea2Params.quantize }
                 if params.model.isZImage { return zimageParams.quantize }
+                if params.model.isMageFlow { return mageFlowParams.quantize }
                 return params.quantize
             },
             set: { v in
@@ -123,6 +128,8 @@ struct ContentView: View {
                     krea2Params.quantize = v
                 } else if params.model.isZImage {
                     zimageParams.quantize = v
+                } else if params.model.isMageFlow {
+                    mageFlowParams.quantize = v
                 } else {
                     params.quantize = v
                 }
@@ -175,6 +182,11 @@ struct ContentView: View {
                 zimageParams.loras = saved.isEmpty
                     ? loraLibrary.defaultLoras(for: .zimage)
                     : saved
+                return
+            }
+            if m.isMageFlow {
+                // Realign the shared Mage Flow form to the picked variant (Turbo / RL / base).
+                mageFlowParams.adoptVariant(m, settings: settings)
                 return
             }
             guard m != .custom else { return }
@@ -296,6 +308,7 @@ struct ContentView: View {
                 ideogramParams.applyDefaults(settings: settings, library: loraLibrary)
                 krea2Params.applyDefaults(settings: settings, library: loraLibrary)
                 zimageParams.applyDefaults(settings: settings, library: loraLibrary)
+                mageFlowParams.applyDefaults(settings: settings)
                 try? IdeogramPromptConfig.seedIfNeeded()
                 try? ScenarioPromptConfig.seedIfNeeded()
                 if settings.outputDir.isEmpty {
@@ -336,7 +349,7 @@ struct ContentView: View {
             }
     }
 
-    var body: some View {
+    private var observedBody: some View {
         bodyBase
             .onChange(of: runner.lastCompletedOutputPath) { _, path in
                 pendingSelectPath = path
@@ -370,10 +383,22 @@ struct ContentView: View {
                 guard count > 1 else { return }
                 gallery.scan(outputDir: settings.outputDir)
             }
+            .onChange(of: mageFlowRunner.lastCompletedOutputPath) { _, path in
+                pendingSelectPath = path
+                gallery.scan(outputDir: settings.outputDir)
+            }
+            .onChange(of: mageFlowRunner.batchImageLanded) { _, count in
+                guard count > 1 else { return }
+                gallery.scan(outputDir: settings.outputDir)
+            }
             .onChange(of: seedVR2Runner.lastCompletedOutputPath) { _, path in
                 pendingSelectPath = path
                 gallery.scan(outputDir: settings.outputDir)
             }
+    }
+
+    var body: some View {
+        observedBody
             // Cross-family queue hand-off: when whichever family was running finishes its
             // own queue, start the next family's pending jobs. Only one runs at a time
             // (the GenerationCoordinator gate), so this is what keeps queued work draining.
@@ -381,6 +406,7 @@ struct ContentView: View {
             .onChange(of: ideogram4Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: krea2Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: zimageStore.isRunning) { _, running in if !running { pumpQueues() } }
+            .onChange(of: mageFlowStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: seedVR2Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: gallery.items) { _, newItems in
                 guard let path = pendingSelectPath,
@@ -718,7 +744,7 @@ struct ContentView: View {
                 case .zimage:
                     zimageParams.isReadyToGenerate(settings: settings)
                 case .mageFlow:
-                    false // not yet selectable in the picker
+                    mageFlowParams.isReadyToGenerate(settings: settings)
                 case .seedvr2:
                     false // upscaler — never the picker-selected family
                 }
@@ -739,7 +765,7 @@ struct ContentView: View {
                     case .ideogram4: ideogramParams.seed == -1
                     case .krea2: krea2Params.seed == -1
                     case .zimage: zimageParams.seed == -1
-                    case .mageFlow: false
+                    case .mageFlow: mageFlowParams.seed == -1
                     case .seedvr2: false
                     }
                     if seedIsRandom {
@@ -803,7 +829,7 @@ struct ContentView: View {
         case .ideogram4: ideogramParams.seed != -1
         case .krea2: krea2Params.seed != -1
         case .zimage: zimageParams.seed != -1
-        case .mageFlow: false
+        case .mageFlow: mageFlowParams.seed != -1
         case .seedvr2: false
         }
     }
@@ -1254,7 +1280,7 @@ struct ContentView: View {
 
         switch params.modelFamily {
         case .mageFlow:
-            return // not yet selectable in the picker; generation wired in a follow-up
+            generateMageFlow(count: count)
         case .flux:
             guard !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty,
                   !params.isEditMode || !params.editImagePaths.isEmpty else { return }
@@ -1366,6 +1392,30 @@ struct ContentView: View {
         }
     }
 
+    /// Enqueues Mage Flow jobs for one Generate press. Wildcards fan out like the
+    /// Z-Image path; a batch count overrides.
+    private func generateMageFlow(count: Int) {
+        guard mageFlowParams.isReadyToGenerate(settings: settings) else { return }
+        settings.lastModel = mageFlowParams.variant
+        settings.recordPromptUse(mageFlowParams.prompt)
+        let variants = min(WildcardExpander.variantCount(mageFlowParams.prompt), 10)
+        let jobs: [MageFlowJob]
+        if variants > 1 {
+            let jobCount = count > 1 ? count : variants
+            let positives = WildcardExpander.expandVariants(mageFlowParams.prompt, count: jobCount)
+            let negatives = WildcardExpander.expandVariants(mageFlowParams.negativePrompt, count: jobCount)
+            jobs = (0 ..< jobCount).map {
+                mageFlowParams.makeJob(count: 1, resolvedPrompt: (positives[$0], negatives[$0]))
+            }
+        } else {
+            jobs = [mageFlowParams.makeJob(count: count)]
+        }
+        for job in jobs {
+            mageFlowStore.add(job)
+        }
+        mageFlowRunner.runNext(in: mageFlowStore, settings: settings, coordinator: coordinator, timing: timing)
+    }
+
     // MARK: - Warm model chip (LM Studio-style eject)
 
     /// Header indicator for the driver's resident model: name, measured
@@ -1441,6 +1491,9 @@ struct ContentView: View {
         } else if !zimageStore.pendingJobs.isEmpty {
             driverController.eject(reason: "model_switch")
             zimageRunner.runNext(in: zimageStore, settings: settings, coordinator: coordinator, timing: timing)
+        } else if !mageFlowStore.pendingJobs.isEmpty {
+            driverController.eject(reason: "model_switch")
+            mageFlowRunner.runNext(in: mageFlowStore, settings: settings, coordinator: coordinator, timing: timing)
         } else if !seedVR2Store.pendingJobs.isEmpty {
             // Free any warm generative model before the upscale — SeedVR2 loads its own
             // weights in a fresh CLI process, and holding both risks OOM.

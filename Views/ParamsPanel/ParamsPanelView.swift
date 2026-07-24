@@ -21,6 +21,7 @@ struct ParamsPanelView: View {
     @Bindable var ideogramParams: Ideogram4ParamsPanelState
     @Bindable var krea2Params: Krea2ParamsPanelState
     @Bindable var zimageParams: ZImageParamsPanelState
+    @Bindable var mageFlowParams: MageFlowParamsPanelState
     @Environment(AppSettings.self) private var settings
     @Environment(GalleryStore.self) private var gallery
     @Environment(TimingStore.self) private var timing
@@ -62,7 +63,7 @@ struct ParamsPanelView: View {
                 case .zimage:
                     ZImageParamsPanelView(params: zimageParams)
                 case .mageFlow:
-                    EmptyView() // params panel wired in a follow-up; family not yet in the picker
+                    MageFlowParamsPanelView(params: mageFlowParams)
                 case .seedvr2:
                     EmptyView() // upscaler has no params panel — driven by the Upscale sheet
                 }
