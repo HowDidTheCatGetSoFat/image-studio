@@ -1398,6 +1398,7 @@ struct ContentView: View {
         guard mageFlowParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = mageFlowParams.variant
         settings.recordPromptUse(mageFlowParams.prompt)
+        let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(mageFlowParams.prompt), 10)
         let jobs: [MageFlowJob]
         if variants > 1 {
@@ -1414,6 +1415,10 @@ struct ContentView: View {
             mageFlowStore.add(job)
         }
         mageFlowRunner.runNext(in: mageFlowStore, settings: settings, coordinator: coordinator, timing: timing)
+        if wasIdle, let firstJob = jobs.first {
+            selectedGalleryItem = nil
+            previewState = .activeMageFlowJob(firstJob)
+        }
     }
 
     // MARK: - Warm model chip (LM Studio-style eject)

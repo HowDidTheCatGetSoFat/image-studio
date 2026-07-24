@@ -8,6 +8,7 @@ enum PreviewState {
     case activeIdeogram4Job(Ideogram4Job)
     case activeKrea2Job(Krea2Job)
     case activeZImageJob(ZImageJob)
+    case activeMageFlowJob(MageFlowJob)
     case activeSeedVR2Job(SeedVR2Job)
     case galleryItem(GalleryItem)
 }
@@ -147,6 +148,27 @@ struct PreviewPaneView: View {
                         zimagePendingView(job: job)
                     }
 
+                case let .activeMageFlowJob(job):
+                    switch job.status {
+                    case .running:
+                        MageFlowStepwisePreviewView(job: job, onCancel: onCancel)
+                    case .completed:
+                        MageFlowCompletedPreviewView(job: job)
+                    case let .failed(msg):
+                        VStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.largeTitle)
+                                .foregroundStyle(.orange)
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+                    case .cancelled, .pending:
+                        cancelledView
+                    }
+
                 case let .activeSeedVR2Job(job):
                     switch job.status {
                     case .running:
@@ -253,6 +275,10 @@ struct PreviewPaneView: View {
             return true
 
         case let .activeZImageJob(job):
+            if case .running = job.status { return false }
+            return true
+
+        case let .activeMageFlowJob(job):
             if case .running = job.status { return false }
             return true
 

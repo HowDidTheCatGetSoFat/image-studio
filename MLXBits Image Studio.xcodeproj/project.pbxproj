@@ -34,6 +34,7 @@
 		1F26CDAACBDAC72CD1F21C44 /* DimensionConstraints.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4ED4622A2079F5ED9546458 /* DimensionConstraints.swift */; };
 		1F93BC153012C85DB80B983C /* Ideogram4JobRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = E083E8B6FB269CF2517A093C /* Ideogram4JobRunner.swift */; };
 		28A278E311B31F4464A171CC /* LogTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB287891C14528C187C1AC45 /* LogTextView.swift */; };
+		2A8E7DFEB0195C445AD01965 /* MageFlowPreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA4420EC1D430A6710D0DD5 /* MageFlowPreviewViews.swift */; };
 		2B1DBF0BA62DC080B51D9BF8 /* BBoxGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C451A131125F4F21A38D20 /* BBoxGeometryTests.swift */; };
 		2C0FA92FCF531F12169659A1 /* ZImagePreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42B1614835EBFF337B14199 /* ZImagePreviewViews.swift */; };
 		2C2107249D1FC87AFF119DAC /* PreviewPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 529F6252BB3465DC42AC9B18 /* PreviewPaneView.swift */; };
@@ -184,6 +185,7 @@
 		221656805C1026EDD0D6B9EA /* PassiveTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassiveTextField.swift; sourceTree = "<group>"; };
 		2288F848C8AC536F933F7831 /* TimingModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingModelTests.swift; sourceTree = "<group>"; };
 		2343F17A1DDAC106C6101819 /* IdeogramCaptionGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdeogramCaptionGeneratorTests.swift; sourceTree = "<group>"; };
+		2AA4420EC1D430A6710D0DD5 /* MageFlowPreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MageFlowPreviewViews.swift; sourceTree = "<group>"; };
 		2B35B01141A73113FEFB7B60 /* ScenarioGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenarioGeneratorTests.swift; sourceTree = "<group>"; };
 		2CDEE5ACF45EAB01F0E6CEF8 /* ModelFamily.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelFamily.swift; sourceTree = "<group>"; };
 		2E769B611A03FA4372F553CA /* Ideogram4Job.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ideogram4Job.swift; sourceTree = "<group>"; };
@@ -419,6 +421,7 @@
 			children = (
 				0D3A59D927066FB93CF95579 /* MageFlowParamsPanelState.swift */,
 				0A3355EA523982840B76596D /* MageFlowParamsPanelView.swift */,
+				2AA4420EC1D430A6710D0DD5 /* MageFlowPreviewViews.swift */,
 			);
 			path = MageFlow;
 			sourceTree = "<group>";
@@ -817,6 +820,7 @@
 				4B20783F96778831A06FC4C2 /* MageFlowJobStore.swift in Sources */,
 				6402BC813CACD47B517FED32 /* MageFlowParamsPanelState.swift in Sources */,
 				D0F4B47D69B11C5E2B925ACB /* MageFlowParamsPanelView.swift in Sources */,
+				2A8E7DFEB0195C445AD01965 /* MageFlowPreviewViews.swift in Sources */,
 				0CD5F4DB195D8D25AB8BB891 /* MetadataSidecar.swift in Sources */,
 				ABFF054FBF9A11E27D9D53CF /* MfluxDriverController.swift in Sources */,
 				01EC5BBB642DD0CE2EB3D400 /* MfluxInstaller.swift in Sources */,

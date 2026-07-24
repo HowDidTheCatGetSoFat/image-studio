@@ -68,6 +68,11 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     /// Driver eligibility + request. Every Krea 2 job qualifies (no edit or
     /// low-RAM modes); model resolution mirrors buildArgs.
     static func driverRequest(job: Krea2Job, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // The --krea2-uncensor bypass rescales model weights at construction time, so it
+        // cannot ride the warm shared driver (which would reuse the unmodified weights).
+        // Fall back to the CLI path (buildArgs wires --krea2-uncensor) whenever it is engaged.
+        let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
+        guard uncensor == 1.0 else { return nil }
         var model = FluxModelVariant.krea2.mfluxModelID
         var quantizeArg: Int?
         if job.quantize > 0 {
