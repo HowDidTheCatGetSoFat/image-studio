@@ -231,6 +231,57 @@ nonisolated struct MageFlowMetadata: Codable {
     }
 }
 
+// MARK: - Qwen metadata
+
+nonisolated struct QwenMetadata: Codable {
+    @MainActor static func from(job: QwenJob) -> Self {
+        Self(
+            modelVariant: job.modelVariant,
+            prompt: job.prompt,
+            negativePrompt: job.negativePrompt.isEmpty ? nil : job.negativePrompt,
+            seed: job.resolvedSeed ?? job.seed,
+            steps: job.steps,
+            guidance: job.guidance,
+            width: job.width,
+            height: job.height,
+            quantize: job.quantize,
+            loras: job.loras.isEmpty ? nil : job.loras,
+            imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
+            imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            editImagePaths: job.editImagePaths.isEmpty ? nil : job.editImagePaths,
+            board: job.board.isEmpty ? nil : job.board,
+            generatedAt: job.completedAt ?? Date(),
+            startedAt: job.startedAt,
+            log: job.log.isEmpty ? nil : job.log
+        )
+    }
+
+    /// Which Qwen checkpoint produced the image. Optional so pre-field sidecars
+    /// decode; defaults to Qwen-Image (txt2img) on read.
+    var modelVariant: FluxModelVariant?
+    var prompt: String
+    var negativePrompt: String?
+    var seed: Int
+    var steps: Int
+    var guidance: Double
+    var width: Int
+    var height: Int
+    var quantize: Int
+    var loras: [LoraEntry]?
+    var imagePath: String?
+    var imageStrength: Double?
+    var editImagePaths: [String]?
+    var board: String?
+    var generatedAt: Date
+    var startedAt: Date?
+    var log: String?
+
+    /// Resolved variant, defaulting to Qwen-Image for pre-field sidecars.
+    var resolvedVariant: FluxModelVariant {
+        modelVariant ?? .qwenImage
+    }
+}
+
 // MARK: - SeedVR2 metadata
 
 /// The pre-upscale generation metadata resolved from a source image's sidecar.
@@ -240,6 +291,8 @@ nonisolated struct SeedVR2Source {
     var ideogram4: Ideogram4Metadata?
     var krea2: Krea2Metadata?
     var zimage: ZImageMetadata?
+    var mageFlow: MageFlowMetadata?
+    var qwen: QwenMetadata?
 }
 
 /// Source-forward display fields for a SeedVR2 upscale, derived from the source
@@ -322,7 +375,9 @@ nonisolated struct SeedVR2Metadata: Codable {
             sourceFlux: source.flux,
             sourceIdeogram4: source.ideogram4,
             sourceKrea2: source.krea2,
-            sourceZImage: source.zimage
+            sourceZImage: source.zimage,
+            sourceMageFlow: source.mageFlow,
+            sourceQwen: source.qwen
         )
     }
 
@@ -337,6 +392,15 @@ nonisolated struct SeedVR2Metadata: Codable {
         // Disambiguate by the source filename prefix first — mirroring
         // GalleryStore's classifier — before the generic decode chain below.
         let name = (sourcePath as NSString).lastPathComponent.lowercased()
+        // Qwen and Mage Flow sidecars share the FLUX / Z-Image shape too, so they
+        // must be prefix-probed before the blind decode chain, else an upscale of
+        // one mis-decodes as flux/krea2 and files under the wrong family.
+        if name.hasPrefix("qwen"), let qwen = MetadataSidecar.readQwen(for: sourcePath) {
+            return SeedVR2Source(qwen: qwen)
+        }
+        if name.hasPrefix("mageflow"), let mageFlow = MetadataSidecar.readMageFlow(for: sourcePath) {
+            return SeedVR2Source(mageFlow: mageFlow)
+        }
         if name.hasPrefix("zimage"), let zimage = MetadataSidecar.readZImage(for: sourcePath) {
             return SeedVR2Source(zimage: zimage)
         }
@@ -360,7 +424,9 @@ nonisolated struct SeedVR2Metadata: Codable {
                 flux: priorUpscale.sourceFlux,
                 ideogram4: priorUpscale.sourceIdeogram4,
                 krea2: priorUpscale.sourceKrea2,
-                zimage: priorUpscale.sourceZImage
+                zimage: priorUpscale.sourceZImage,
+                mageFlow: priorUpscale.sourceMageFlow,
+                qwen: priorUpscale.sourceQwen
             )
         }
         return SeedVR2Source()
@@ -386,6 +452,8 @@ nonisolated struct SeedVR2Metadata: Codable {
     var sourceIdeogram4: Ideogram4Metadata?
     var sourceKrea2: Krea2Metadata?
     var sourceZImage: ZImageMetadata?
+    var sourceMageFlow: MageFlowMetadata?
+    var sourceQwen: QwenMetadata?
 }
 
 enum MetadataSidecar {
@@ -426,6 +494,15 @@ enum MetadataSidecar {
     }
 
     static func writeMageFlow(_ metadata: MageFlowMetadata, for imagePath: String) {
+        let url = sidecarURL(for: imagePath)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(metadata) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func writeQwen(_ metadata: QwenMetadata, for imagePath: String) {
         let url = sidecarURL(for: imagePath)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -481,6 +558,14 @@ enum MetadataSidecar {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(MageFlowMetadata.self, from: data)
+    }
+
+    nonisolated static func readQwen(for imagePath: String) -> QwenMetadata? {
+        let url = sidecarURL(for: imagePath)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(QwenMetadata.self, from: data)
     }
 
     nonisolated static func readSeedVR2(for imagePath: String) -> SeedVR2Metadata? {

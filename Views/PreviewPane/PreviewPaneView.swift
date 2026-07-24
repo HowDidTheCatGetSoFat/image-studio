@@ -9,6 +9,7 @@ enum PreviewState {
     case activeKrea2Job(Krea2Job)
     case activeZImageJob(ZImageJob)
     case activeMageFlowJob(MageFlowJob)
+    case activeQwenJob(QwenJob)
     case activeSeedVR2Job(SeedVR2Job)
     case galleryItem(GalleryItem)
 }
@@ -28,6 +29,8 @@ struct PreviewPaneView: View {
     var onApplyZImageSettings: ((ZImageMetadata) -> Void)?
     var onRemixMageFlow: ((MageFlowMetadata) -> Void)?
     var onApplyMageFlowSettings: ((MageFlowMetadata) -> Void)?
+    var onRemixQwen: ((QwenMetadata) -> Void)?
+    var onApplyQwenSettings: ((QwenMetadata) -> Void)?
     let onUseInImg2Img: (String) -> Void
     let onCancel: () -> Void
     let onClear: () -> Void
@@ -171,6 +174,34 @@ struct PreviewPaneView: View {
                         cancelledView
                     }
 
+                case let .activeQwenJob(job):
+                    switch job.status {
+                    case .running:
+                        QwenStepwisePreviewView(job: job, onCancel: onCancel)
+
+                    case .completed:
+                        QwenCompletedPreviewView(
+                            job: job,
+                            onRemix: onRemixQwen,
+                            onApplySettings: onApplyQwenSettings
+                        )
+
+                    case let .failed(msg):
+                        VStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.largeTitle)
+                                .foregroundStyle(.orange)
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+
+                    case .cancelled, .pending:
+                        cancelledView
+                    }
+
                 case let .activeSeedVR2Job(job):
                     switch job.status {
                     case .running:
@@ -202,6 +233,8 @@ struct PreviewPaneView: View {
                         onApplyZImageSettings: onApplyZImageSettings,
                         onRemixMageFlow: onRemixMageFlow,
                         onApplyMageFlowSettings: onApplyMageFlowSettings,
+                        onRemixQwen: onRemixQwen,
+                        onApplyQwenSettings: onApplyQwenSettings,
                         onUseInImg2Img: onUseInImg2Img,
                         onEditBoxesOverImage: onEditBoxesOverImage,
                         onShowFullSize: onShowFullSize,
@@ -283,6 +316,10 @@ struct PreviewPaneView: View {
             return true
 
         case let .activeMageFlowJob(job):
+            if case .running = job.status { return false }
+            return true
+
+        case let .activeQwenJob(job):
             if case .running = job.status { return false }
             return true
 

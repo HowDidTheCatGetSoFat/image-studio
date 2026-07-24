@@ -148,6 +148,22 @@ struct ModelDefaultsView: View {
                 .padding(.vertical, 2)
                 .tag(Selection.model(.mageFlowBase))
             }
+            Section("Qwen") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Qwen-Image").font(.callout)
+                    Text("txt2img · \(FluxModelVariant.qwenImage.defaultSteps) steps · BF16/Q8/Q4 · ~58 GB")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.qwenImage))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Qwen-Image Edit").font(.callout)
+                    Text("multi-image edit · \(FluxModelVariant.qwenImageEdit.defaultSteps) steps · BF16/Q8/Q4 · ~58 GB")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.qwenImageEdit))
+            }
             Section("Upscale") {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SeedVR2").font(.callout)
@@ -180,6 +196,8 @@ struct ModelDefaultsView: View {
                         zimageFormContent(model: selectedModel)
                     } else if selectedModel.isMageFlow {
                         mageFlowFormContent(model: selectedModel)
+                    } else if selectedModel.isQwen {
+                        qwenFormContent(model: selectedModel)
                     } else {
                         formContent(model: selectedModel, defaults: settings.defaults(for: selectedModel))
                     }

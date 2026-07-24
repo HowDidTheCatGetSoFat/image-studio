@@ -30,6 +30,7 @@ final class ParamsPanelState {
         case .krea2: .krea2
         case .zimageTurbo, .zimage: .zimage
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: .mageFlow
+        case .qwenImage, .qwenImageEdit: .qwen
         default: .flux
         }
     }

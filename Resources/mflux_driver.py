@@ -3,8 +3,9 @@
 Runs inside the mflux tool venv (interpreter discovered from the
 mflux-generate-flux2 shim's shebang) and keeps one model resident between
 jobs so back-to-back generations skip the model load. Supports the flux2,
-krea2, ideogram4, and z_image families (one warm model at a time,
-fingerprint-keyed).
+krea2, ideogram4, z_image, mage_flow, and qwen families (one warm model at a
+time, fingerprint-keyed). Qwen is txt2img-only here; the multi-image edit
+variant runs CLI-only.
 
 Protocol: newline-delimited JSON. Requests on stdin (hello, generate, cancel,
 unload, ping, quit); events on the *original* stdout (ready, loading, loaded,
@@ -141,7 +142,7 @@ class WarmModel:
     def evict_text_encoder(self):
         import mlx.core as mx
 
-        if self.family in ("ideogram4", "z_image"):
+        if self.family in ("ideogram4", "z_image", "qwen"):
             return  # no encode wrapper / reload path wired — keep the TE resident
         if getattr(self.model, "text_encoder", None) is None:
             return
@@ -258,6 +259,12 @@ def _construct_model(req):
         else:
             config = ModelConfig.mage_flow()
         return MageFlow(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
+    if family == "qwen":
+        from mflux.models.qwen.variants.txt2img.qwen_image import QwenImage
+
+        # Only the txt2img checkpoint is driver-wired (the edit variant is CLI-only).
+        # The app always sends a repo ID or saved-weights path as the model.
+        return QwenImage(model_config=ModelConfig.qwen_image(), model_path=req["model"], **kwargs)
     raise RuntimeError(f"unknown family: {family}")
 
 
@@ -278,6 +285,10 @@ def _latent_creator(family):
         from mflux.models.mage_flow.latent_creator import MageFlowLatentCreator
 
         return MageFlowLatentCreator
+    if family == "qwen":
+        from mflux.models.qwen.latent_creator.qwen_latent_creator import QwenLatentCreator
+
+        return QwenLatentCreator
     from mflux.models.flux2.latent_creator.flux2_latent_creator import Flux2LatentCreator
 
     return Flux2LatentCreator
@@ -352,6 +363,20 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
+        }
+    if family == "qwen":
+        # Qwen-Image txt2img (the only driver-wired variant): CFG + optional img2img.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 3.5),
+            "negative_prompt": req.get("negative_prompt"),
+            "image_path": req.get("image_path"),
+            "image_strength": req.get("image_strength"),
+            "scheduler": "linear",
         }
     # ideogram4: the preset defines steps and guidance schedule; prompt is the
     # caption JSON string (or a plain description).

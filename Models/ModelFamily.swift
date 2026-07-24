@@ -12,6 +12,11 @@ enum ModelFamily: String, CaseIterable, Codable {
     /// variants, carried on ``MageFlowJob/modelVariant``. Available when the configured
     /// mflux backend ships `mflux-generate-mage-flow` (mflux-cv today).
     case mageFlow = "Mage Flow"
+    /// Qwen family (Alibaba) — Qwen-Image (txt2img) and Qwen-Image Edit
+    /// (multi-image reference edit), carried on ``QwenJob/modelVariant``. Supports
+    /// LoRA + CFG. Available when the configured mflux backend ships
+    /// `mflux-generate-qwen` / `mflux-generate-qwen-edit` (mflux-cv today).
+    case qwen = "Qwen"
     /// SeedVR2 upscaler. Not a model-picker family — it's an action applied to an
     /// existing image (see ``SeedVR2JobRunner``). Present only so its runner has a
     /// distinct ``GenerationCoordinator`` gate identity (serializes against the
@@ -19,5 +24,5 @@ enum ModelFamily: String, CaseIterable, Codable {
     case seedvr2 = "SeedVR2"
 
     /// Families the user can pick and generate with (excludes the upscaler).
-    static let generative: [Self] = [.flux, .ideogram4, .krea2, .zimage, .mageFlow]
+    static let generative: [Self] = [.flux, .ideogram4, .krea2, .zimage, .mageFlow, .qwen]
 }

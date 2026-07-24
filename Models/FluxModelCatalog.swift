@@ -12,6 +12,13 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     case mageFlowTurbo = "mage-flow-turbo"
     case mageFlow = "mage-flow"
     case mageFlowBase = "mage-flow-base"
+    /// Qwen-Image (txt2img) and Qwen-Image Edit (multi-image reference edit) —
+    /// two DISTINCT checkpoints selected in the picker, sharing the ``.qwen``
+    /// ``ModelFamily`` and one ``QwenJob`` (which carries both the img2img and the
+    /// multi-image-edit inputs). Available when the mflux backend ships
+    /// `mflux-generate-qwen` / `mflux-generate-qwen-edit` (mflux-cv today).
+    case qwenImage = "qwen-image"
+    case qwenImageEdit = "qwen-image-edit"
     case custom
 
     /// Flux.2 variants only — used for base-model pickers and LoRA sections.
@@ -21,7 +28,11 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
 
     /// All non-custom models shown in Settings → Models.
     static var allModels: [Self] {
-        builtIn + [.ideogram4, .krea2, .zimageTurbo, .zimage, .mageFlowTurbo, .mageFlow, .mageFlowBase]
+        builtIn + [
+            .ideogram4, .krea2, .zimageTurbo, .zimage,
+            .mageFlowTurbo, .mageFlow, .mageFlowBase,
+            .qwenImage, .qwenImageEdit,
+        ]
     }
 
     /// Returns true if the HF hub model directory is fully downloaded: no in-flight
@@ -91,8 +102,20 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         self == .mageFlowTurbo
     }
 
+    /// Both Qwen checkpoints (txt2img + multi-image edit). They share the
+    /// ``.qwen`` ``ModelFamily`` and one ``QwenJob``.
+    var isQwen: Bool {
+        self == .qwenImage || self == .qwenImageEdit
+    }
+
+    /// The multi-image reference-edit checkpoint specifically (uses --image-paths,
+    /// CLI-only, no warm driver).
+    var isQwenImageEdit: Bool {
+        self == .qwenImageEdit
+    }
+
     var isFlux: Bool {
-        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && self != .custom
+        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && !isQwen && self != .custom
     }
 
     var displayName: String {
@@ -108,6 +131,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "Mage Flow Turbo"
         case .mageFlow: "Mage Flow"
         case .mageFlowBase: "Mage Flow Base"
+        case .qwenImage: "Qwen-Image"
+        case .qwenImageEdit: "Qwen-Image Edit"
         case .custom: "Custom Model"
         }
     }
@@ -125,6 +150,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: 4 // mflux mage-flow-turbo default
         case .mageFlow: 20 // RL-enhanced default
         case .mageFlowBase: 30 // base default
+        case .qwenImage, .qwenImageEdit: 20 // Qwen-Image reference default
         default: isDistilled ? 4 : 50
         }
     }
@@ -137,12 +163,14 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .zimage: 3.5 // base model classifier-free guidance
         case .mageFlowTurbo: 1.0 // turbo runs at guidance 1.0 (no CFG)
         case .mageFlow, .mageFlowBase: 5.0 // classifier-free guidance
+        case .qwenImage: 3.5 // GUIDANCE_SCALE
+        case .qwenImageEdit: 2.5 // GUIDANCE_SCALE_KONTEXT
         default: isDistilled ? 1.0 : 3.5
         }
     }
 
     var supportsNegativePrompt: Bool {
-        self == .custom || self == .zimage || self == .mageFlow || self == .mageFlowBase
+        self == .custom || self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
     }
 
     /// Soft cap (in estimated tokens) for the prompt field, or `nil` to hide the
@@ -155,6 +183,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B, .krea2: 512
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
+        case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
         case .ideogram4, .custom: nil
         }
     }
@@ -167,6 +196,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: 27.0 // krea/Krea-2-Turbo (~26.6 GB bf16)
         case .zimageTurbo, .zimage: 20.0 // 6.15B DiT + Qwen3-4B encoder + VAE, bf16
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: 17.5 // ~17.5 GB bf16
+        case .qwenImage, .qwenImageEdit: 58.0 // 20B DiT + Qwen2.5-VL 7B encoder + VAE, bf16
         case .custom: 0
         }
     }
@@ -183,6 +213,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
         case .mageFlow: "microsoft/Mage-Flow"
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .qwenImage: "Qwen/Qwen-Image-2512"
+        case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         default: rawValue
         }
     }
@@ -206,6 +238,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
         case .mageFlow: "microsoft/Mage-Flow"
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .qwenImage: "Qwen/Qwen-Image-2512"
+        case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         case .custom: nil
         }
     }
@@ -224,6 +258,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "mage-flow-turbo"
         case .mageFlow: "microsoft--mage-flow"
         case .mageFlowBase: "mage-flow-base"
+        case .qwenImage: "qwen-image-2512"
+        case .qwenImageEdit: "qwen-image-edit-2511"
         case .custom: ""
         }
     }
@@ -234,9 +270,11 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         let hubDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: hubDir.path) else { return false }
-        let key = rawValue.lowercased()
-        let match = entries.first { $0.lowercased().contains(key) }
-            ?? (!bf16CacheKey.isEmpty ? entries.first { $0.lowercased().contains(bf16CacheKey) } : nil)
+        // Match the specific bf16CacheKey first: a bare rawValue is a substring of a
+        // sibling's cache dir (qwen-image ⊂ qwen-image-edit-2511, z-image ⊂
+        // z-image-turbo, mage-flow ⊂ mage-flow-turbo), which would false-positive.
+        let match = (!bf16CacheKey.isEmpty ? entries.first { $0.lowercased().contains(bf16CacheKey) } : nil)
+            ?? entries.first { $0.lowercased().contains(rawValue.lowercased()) }
         guard let match else { return false }
         return Self.isCompleteHFCache(at: hubDir.appendingPathComponent(match))
     }
@@ -304,6 +342,15 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             case 4: return 10
             case 8: return 14
             default: return 17
+            }
+        }
+        // Qwen quantizes only the 20B transformer; the Qwen2.5-VL 7B encoder + VAE
+        // stay BF16, so the footprint sits well above the generic BF16×factor.
+        if isQwen {
+            switch quantize {
+            case 4: return 25
+            case 8: return 35
+            default: return 58
             }
         }
         let factor: Double = quantize == 4 ? 0.25 : quantize == 8 ? 0.5 : 1.0

@@ -69,6 +69,8 @@ struct ModelPickerView: View {
                     modelMenuButton("Mage Flow Turbo", value: .mageFlowTurbo)
                     modelMenuButton("Mage Flow", value: .mageFlow)
                     modelMenuButton("Mage Flow Base", value: .mageFlowBase)
+                    modelMenuButton("Qwen-Image", value: .qwenImage)
+                    modelMenuButton("Qwen-Image Edit", value: .qwenImageEdit)
                     Divider()
                     modelMenuButton("Custom…", value: .custom)
                 } label: {

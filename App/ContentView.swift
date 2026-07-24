@@ -35,6 +35,8 @@ struct ContentView: View {
     @Environment(ZImageJobRunner.self) private var zimageRunner
     @Environment(MageFlowJobStore.self) private var mageFlowStore
     @Environment(MageFlowJobRunner.self) private var mageFlowRunner
+    @Environment(QwenJobStore.self) private var qwenStore
+    @Environment(QwenJobRunner.self) private var qwenRunner
     @Environment(SeedVR2JobStore.self) private var seedVR2Store
     @Environment(SeedVR2JobRunner.self) private var seedVR2Runner
     @Environment(GenerationCoordinator.self) private var coordinator
@@ -58,12 +60,18 @@ struct ContentView: View {
     @State private var krea2Params = Krea2ParamsPanelState()
     @State private var zimageParams = ZImageParamsPanelState()
     @State private var mageFlowParams = MageFlowParamsPanelState()
+    @State private var qwenParams = QwenParamsPanelState()
     /// Armed in `onAppear` when restoring the last-used model will change
     /// `params.model` away from its initial default. Swallows the resulting
     /// `onChange(of: params.model)` so the interactive "switch model → reset to
     /// that model's defaults" path doesn't clobber the last-used LoRAs that
     /// `applyDefaults` just restored. Consumed exactly once.
     @State private var suppressModelResetOnRestore = false
+    /// Armed by an Apply-Settings / Remix that switches the model to a different
+    /// variant or family. The resulting `onChange(of: params.model)` would restore
+    /// that family's last-used LoRAs and clobber the ones the just-applied metadata
+    /// set, so this swallows that one reset. Consumed exactly once.
+    @State private var suppressModelResetOnApply = false
     @State private var fullSizeImage: NSImage?
     /// Takes the window into real full-screen while `fullSizeImage` is up, so the
     /// viewer owns the whole screen and leaves no titlebar to drag.
@@ -84,7 +92,8 @@ struct ContentView: View {
 
     private var isAnyStoreRunning: Bool {
         store.isRunning || ideogram4Store.isRunning || krea2Store.isRunning
-            || zimageStore.isRunning || mageFlowStore.isRunning || seedVR2Store.isRunning
+            || zimageStore.isRunning || mageFlowStore.isRunning || qwenStore.isRunning
+            || seedVR2Store.isRunning
     }
 
     /// Every image currently attached to an img2img / edit drop area, across the
@@ -96,6 +105,8 @@ struct ContentView: View {
         paths.formUnion(params.editImagePaths)
         if !krea2Params.imagePath.isEmpty { paths.insert(krea2Params.imagePath) }
         if !zimageParams.imagePath.isEmpty { paths.insert(zimageParams.imagePath) }
+        if !qwenParams.imagePath.isEmpty { paths.insert(qwenParams.imagePath) }
+        paths.formUnion(qwenParams.editImagePaths)
         return paths
     }
 
@@ -103,7 +114,7 @@ struct ContentView: View {
         ParamsPanelView(
             params: params, ideogramParams: ideogramParams,
             krea2Params: krea2Params, zimageParams: zimageParams,
-            mageFlowParams: mageFlowParams
+            mageFlowParams: mageFlowParams, qwenParams: qwenParams
         )
         .frame(width: 350)
         .frame(maxHeight: .infinity)
@@ -118,6 +129,7 @@ struct ContentView: View {
                 if params.model.isKrea2 { return krea2Params.quantize }
                 if params.model.isZImage { return zimageParams.quantize }
                 if params.model.isMageFlow { return mageFlowParams.quantize }
+                if params.model.isQwen { return qwenParams.quantize }
                 return params.quantize
             },
             set: { v in
@@ -130,6 +142,8 @@ struct ContentView: View {
                     zimageParams.quantize = v
                 } else if params.model.isMageFlow {
                     mageFlowParams.quantize = v
+                } else if params.model.isQwen {
+                    qwenParams.quantize = v
                 } else {
                     params.quantize = v
                 }
@@ -156,6 +170,12 @@ struct ContentView: View {
             // last-used LoRAs `applyDefaults` just restored.
             if suppressModelResetOnRestore {
                 suppressModelResetOnRestore = false
+                return
+            }
+            // An Apply/Remix that changed the variant already set the correct LoRAs
+            // via apply(metadata:); skip the family-default restore that would clobber them.
+            if suppressModelResetOnApply {
+                suppressModelResetOnApply = false
                 return
             }
             if m.isIdeogram4 {
@@ -189,6 +209,16 @@ struct ContentView: View {
                 mageFlowParams.adoptVariant(m, settings: settings)
                 return
             }
+            if m.isQwen {
+                // Realign the shared Qwen form to the picked variant (Image vs Edit)
+                // and restore the last-used LoRAs, falling back to defaults.
+                qwenParams.adoptVariant(m, settings: settings)
+                let saved = settings.lastQwen?.loras ?? []
+                qwenParams.loras = saved.isEmpty
+                    ? loraLibrary.defaultLoras(for: .qwen)
+                    : saved
+                return
+            }
             guard m != .custom else { return }
             let d = settings.resolvedDefaults(for: m)
             params.steps = d.steps
@@ -217,10 +247,13 @@ struct ContentView: View {
             onApplyZImageSettings: { meta in applyZImage(meta, newSeed: false) },
             onRemixMageFlow: { meta in applyMageFlow(meta, newSeed: true); generate() },
             onApplyMageFlowSettings: { meta in applyMageFlow(meta, newSeed: false) },
+            onRemixQwen: { meta in applyQwen(meta, newSeed: true); generate() },
+            onApplyQwenSettings: { meta in applyQwen(meta, newSeed: false) },
             onUseInImg2Img: useInImg2Img,
             onCancel: {
                 runner.cancel(); ideogram4Runner.cancel(); krea2Runner.cancel()
-                zimageRunner.cancel(); mageFlowRunner.cancel(); seedVR2Runner.cancel()
+                zimageRunner.cancel(); mageFlowRunner.cancel(); qwenRunner.cancel()
+                seedVR2Runner.cancel()
             },
             onClear: clearPreview,
             onEditBoxesOverImage: editBoxesOverImage,
@@ -311,6 +344,7 @@ struct ContentView: View {
                 krea2Params.applyDefaults(settings: settings, library: loraLibrary)
                 zimageParams.applyDefaults(settings: settings, library: loraLibrary)
                 mageFlowParams.applyDefaults(settings: settings)
+                qwenParams.applyDefaults(settings: settings, library: loraLibrary)
                 try? IdeogramPromptConfig.seedIfNeeded()
                 try? ScenarioPromptConfig.seedIfNeeded()
                 if settings.outputDir.isEmpty {
@@ -343,6 +377,7 @@ struct ContentView: View {
                 ideogramParams.loras = updated.filter { $0.modelFamily == .ideogram4 }
                 krea2Params.loras = updated.filter { $0.modelFamily == .krea2 }
                 zimageParams.loras = updated.filter { $0.modelFamily == .zimage }
+                qwenParams.loras = updated.filter { $0.modelFamily == .qwen }
             }
             .onChange(of: showingOutputDirPrompt) { _, showing in
                 if !showing, !settings.outputDir.isEmpty {
@@ -393,6 +428,14 @@ struct ContentView: View {
                 guard count > 1 else { return }
                 gallery.scan(outputDir: settings.outputDir)
             }
+            .onChange(of: qwenRunner.lastCompletedOutputPath) { _, path in
+                pendingSelectPath = path
+                gallery.scan(outputDir: settings.outputDir)
+            }
+            .onChange(of: qwenRunner.batchImageLanded) { _, count in
+                guard count > 1 else { return }
+                gallery.scan(outputDir: settings.outputDir)
+            }
             .onChange(of: seedVR2Runner.lastCompletedOutputPath) { _, path in
                 pendingSelectPath = path
                 gallery.scan(outputDir: settings.outputDir)
@@ -409,6 +452,7 @@ struct ContentView: View {
             .onChange(of: krea2Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: zimageStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: mageFlowStore.isRunning) { _, running in if !running { pumpQueues() } }
+            .onChange(of: qwenStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: seedVR2Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: gallery.items) { _, newItems in
                 guard let path = pendingSelectPath,
@@ -522,7 +566,10 @@ struct ContentView: View {
         }
     }
 
-    private var bodyBase: some View {
+    /// The active-job preview handlers, split out so the SwiftUI type-checker
+    /// doesn't time out on `bodyBase`'s modifier chain (adding a family here can
+    /// tip it over — keep these on their own view).
+    private var bodyBaseActiveJobs: some View {
         bodyBaseSheets
         .onChange(of: runner.activeJob?.id) { _, id in
             guard let id, let job = store.jobs.first(where: { $0.id == id }) else { return }
@@ -549,11 +596,20 @@ struct ContentView: View {
             selectedGalleryItem = nil
             previewState = .activeMageFlowJob(job)
         }
+        .onChange(of: qwenRunner.activeJob?.id) { _, id in
+            guard let id, let job = qwenStore.jobs.first(where: { $0.id == id }) else { return }
+            selectedGalleryItem = nil
+            previewState = .activeQwenJob(job)
+        }
         .onChange(of: seedVR2Runner.activeJob?.id) { _, id in
             guard let id, let job = seedVR2Store.jobs.first(where: { $0.id == id }) else { return }
             selectedGalleryItem = nil
             previewState = .activeSeedVR2Job(job)
         }
+    }
+
+    private var bodyBase: some View {
+        bodyBaseActiveJobs
         .sheet(item: $upscaleTarget) { target in
             SeedVR2UpscaleSheet(
                 sources: target.sources,
@@ -724,6 +780,20 @@ struct ContentView: View {
                     .environment(mageFlowRunner)
                     .environment(settings)
                     .environment(coordinator)
+                } else if params.modelFamily == .qwen {
+                    QwenQueueDrawerView(selectedJob: Binding(
+                        get: {
+                            if case let .activeQwenJob(j) = previewState { return j }
+                            return nil
+                        },
+                        set: { job in
+                            if let j = job { previewState = .activeQwenJob(j) }
+                        }
+                    ))
+                    .environment(qwenStore)
+                    .environment(qwenRunner)
+                    .environment(settings)
+                    .environment(coordinator)
                 } else {
                     QueueDrawerView(selectedJob: Binding(
                         get: {
@@ -770,6 +840,8 @@ struct ContentView: View {
                     zimageParams.isReadyToGenerate(settings: settings)
                 case .mageFlow:
                     mageFlowParams.isReadyToGenerate(settings: settings)
+                case .qwen:
+                    qwenParams.isReadyToGenerate(settings: settings)
                 case .seedvr2:
                     false // upscaler — never the picker-selected family
                 }
@@ -791,6 +863,7 @@ struct ContentView: View {
                     case .krea2: krea2Params.seed == -1
                     case .zimage: zimageParams.seed == -1
                     case .mageFlow: mageFlowParams.seed == -1
+                    case .qwen: qwenParams.seed == -1
                     case .seedvr2: false
                     }
                     if seedIsRandom {
@@ -855,6 +928,7 @@ struct ContentView: View {
         case .krea2: krea2Params.seed != -1
         case .zimage: zimageParams.seed != -1
         case .mageFlow: mageFlowParams.seed != -1
+        case .qwen: qwenParams.seed != -1
         case .seedvr2: false
         }
     }
@@ -873,6 +947,7 @@ struct ContentView: View {
                     krea2Params.seed = -1
                     zimageParams.seed = -1
                     mageFlowParams.seed = -1
+                    qwenParams.seed = -1
                 } label: {
                     Image(systemName: "xmark.circle.fill").font(.caption2)
                 }
@@ -957,6 +1032,22 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         let remaining = zimageStore.pendingJobs.count + 1
+                        Text("\(remaining) left")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else if qwenStore.isRunning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    if let job = qwenRunner.activeJob, job.seeds.count > 1 {
+                        let done = job.completedSeedsInBatch
+                        let total = job.seeds.count
+                        Text("\(done)/\(total) images")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    } else {
+                        let remaining = qwenStore.pendingJobs.count + 1
                         Text("\(remaining) left")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -1082,6 +1173,7 @@ struct ContentView: View {
     /// Switches the params panel to the Krea 2 family and replays a completed
     /// generation's settings. Mirrors the Flux/Ideogram replay paths.
     private func applyKrea2(_ meta: Krea2Metadata, newSeed: Bool) {
+        suppressModelResetOnApply = params.model != .krea2
         params.model = .krea2
         krea2Params.apply(metadata: meta, newSeed: newSeed)
     }
@@ -1089,6 +1181,7 @@ struct ContentView: View {
     /// Switches the params panel to the Z-Image family and replays a completed
     /// generation's settings, including the variant (Turbo vs base) it used.
     private func applyZImage(_ meta: ZImageMetadata, newSeed: Bool) {
+        suppressModelResetOnApply = params.model != meta.resolvedVariant
         params.model = meta.resolvedVariant
         zimageParams.apply(metadata: meta, newSeed: newSeed)
     }
@@ -1096,6 +1189,12 @@ struct ContentView: View {
     private func applyMageFlow(_ meta: MageFlowMetadata, newSeed: Bool) {
         params.model = meta.resolvedVariant
         mageFlowParams.apply(metadata: meta, newSeed: newSeed)
+    }
+
+    private func applyQwen(_ meta: QwenMetadata, newSeed: Bool) {
+        suppressModelResetOnApply = params.model != meta.resolvedVariant
+        params.model = meta.resolvedVariant
+        qwenParams.apply(metadata: meta, newSeed: newSeed)
     }
 
     /// Loads the image's bounding boxes (and dimensions) into the live Ideogram
@@ -1152,6 +1251,8 @@ struct ContentView: View {
             previewState = .activeZImageJob(j)
         } else if let j = mageFlowRunner.activeJob {
             previewState = .activeMageFlowJob(j)
+        } else if let j = qwenRunner.activeJob {
+            previewState = .activeQwenJob(j)
         } else if let j = seedVR2Runner.activeJob {
             previewState = .activeSeedVR2Job(j)
         } else {
@@ -1314,6 +1415,8 @@ struct ContentView: View {
         switch params.modelFamily {
         case .mageFlow:
             generateMageFlow(count: count)
+        case .qwen:
+            generateQwen(count: count)
         case .flux:
             guard !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty,
                   !params.isEditMode || !params.editImagePaths.isEmpty else { return }
@@ -1391,6 +1494,37 @@ struct ContentView: View {
 
         case .seedvr2:
             break // upscaler — never the picker-selected family; started via startUpscale
+        }
+    }
+
+    /// Enqueues Qwen jobs for one Generate press. Wildcards fan out like the
+    /// Z-Image path; a batch count overrides. The edit variant needs ≥1 reference
+    /// image (enforced by `isReadyToGenerate`).
+    private func generateQwen(count: Int) {
+        guard qwenParams.isReadyToGenerate(settings: settings) else { return }
+        settings.lastModel = qwenParams.variant // remember variant across sessions
+        settings.lastQwen = qwenParams.snapshot() // remember the form across launches
+        settings.recordPromptUse(qwenParams.prompt)
+        let wasIdle = !isAnyStoreRunning
+        let variants = min(WildcardExpander.variantCount(qwenParams.prompt), 10)
+        let jobs: [QwenJob]
+        if variants > 1 {
+            let jobCount = count > 1 ? count : variants
+            let positives = WildcardExpander.expandVariants(qwenParams.prompt, count: jobCount)
+            let negatives = WildcardExpander.expandVariants(qwenParams.negativePrompt, count: jobCount)
+            jobs = (0 ..< jobCount).map {
+                qwenParams.makeJob(count: 1, resolvedPrompt: (positives[$0], negatives[$0]))
+            }
+        } else {
+            jobs = [qwenParams.makeJob(count: count)]
+        }
+        for job in jobs {
+            qwenStore.add(job)
+        }
+        qwenRunner.runNext(in: qwenStore, settings: settings, coordinator: coordinator, timing: timing)
+        if wasIdle, let firstJob = jobs.first {
+            selectedGalleryItem = nil
+            previewState = .activeQwenJob(firstJob)
         }
     }
 
@@ -1533,6 +1667,9 @@ struct ContentView: View {
         } else if !mageFlowStore.pendingJobs.isEmpty {
             driverController.eject(reason: "model_switch")
             mageFlowRunner.runNext(in: mageFlowStore, settings: settings, coordinator: coordinator, timing: timing)
+        } else if !qwenStore.pendingJobs.isEmpty {
+            driverController.eject(reason: "model_switch")
+            qwenRunner.runNext(in: qwenStore, settings: settings, coordinator: coordinator, timing: timing)
         } else if !seedVR2Store.pendingJobs.isEmpty {
             // Free any warm generative model before the upscale — SeedVR2 loads its own
             // weights in a fresh CLI process, and holding both risks OOM.

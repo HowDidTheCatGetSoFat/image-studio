@@ -15,6 +15,8 @@ struct MLXBitsImageStudioApp: App {
     @State private var zimageRunner = ZImageJobRunner()
     @State private var mageFlowStore = MageFlowJobStore()
     @State private var mageFlowRunner = MageFlowJobRunner()
+    @State private var qwenStore = QwenJobStore()
+    @State private var qwenRunner = QwenJobRunner()
     @State private var seedVR2Store = SeedVR2JobStore()
     @State private var seedVR2Runner = SeedVR2JobRunner()
     @State private var coordinator = GenerationCoordinator()
@@ -37,6 +39,8 @@ struct MLXBitsImageStudioApp: App {
                 .environment(zimageRunner)
                 .environment(mageFlowStore)
                 .environment(mageFlowRunner)
+                .environment(qwenStore)
+                .environment(qwenRunner)
                 .environment(seedVR2Store)
                 .environment(seedVR2Runner)
                 .environment(coordinator)
@@ -84,6 +88,9 @@ struct MLXBitsImageStudioApp: App {
         ideogram4Runner.driver = driver
         krea2Runner.driver = driver
         zimageRunner.driver = driver
+        // Qwen-Image txt2img uses the warm driver; the edit variant is CLI-only
+        // (QwenRunnerSpec.driverRequest returns nil for it).
+        qwenRunner.driver = driver
         // Fold any pre-library default-LoRA list into LibraryLora.isDefault flags.
         loraLibrary.migrateLegacyDefaults(from: settings)
     }
