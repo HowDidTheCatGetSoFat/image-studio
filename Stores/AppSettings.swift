@@ -90,6 +90,9 @@ class AppSettings {
         /// Z-Image last-used form (remembered across launches)
         var lastZImage: ZImageFormState?
         var lastMageFlow: MageFlowFormState?
+        /// Local path to the Krea 2 depth-control checkpoint (required by the
+        /// krea2-controlnet CLI). Empty until the user points at the .safetensors.
+        var krea2DepthControlnetPath: String?
         /// SeedVR2 upscale defaults (remembered across launches)
         var seedVR2Use7B: Bool?
         var seedVR2Quantize: Int?
@@ -334,6 +337,12 @@ class AppSettings {
         didSet { save() }
     }
 
+    /// Local path to the Krea 2 depth-control checkpoint (.safetensors). Required
+    /// by the krea2-controlnet CLI; the Krea 2 depth panel gates on it.
+    var krea2DepthControlnetPath: String {
+        didSet { save() }
+    }
+
     // MARK: - SeedVR2 upscale defaults
 
     /// Default SeedVR2 model size: false = 3B (fast), true = 7B (quality).
@@ -545,6 +554,8 @@ class AppSettings {
         lastKrea2 = s.lastKrea2
         lastZImage = s.lastZImage
         lastMageFlow = s.lastMageFlow
+        krea2DepthControlnetPath = s.krea2DepthControlnetPath
+            ?? Self.defaultKrea2DepthCheckpoint()
         seedVR2Use7B = s.seedVR2Use7B ?? false
         seedVR2Quantize = s.seedVR2Quantize ?? 8
         seedVR2Scale = s.seedVR2Scale ?? 2
@@ -683,6 +694,10 @@ class AppSettings {
         s.lastKrea2 = lastKrea2
         s.lastZImage = lastZImage
         s.lastMageFlow = lastMageFlow
+        // Persist verbatim: a never-written key stays nil (and re-triggers the
+        // default pre-fill on first launch), while an explicit "" survives a
+        // deliberate clear instead of silently reverting to the default.
+        s.krea2DepthControlnetPath = krea2DepthControlnetPath
         s.seedVR2Use7B = seedVR2Use7B
         s.seedVR2Quantize = seedVR2Quantize
         s.seedVR2Scale = seedVR2Scale
@@ -741,6 +756,39 @@ class AppSettings {
         turbo
             ? BinaryDetector.mfluxGenerateZImageTurbo(in: mfluxBinaryDir)
             : BinaryDetector.mfluxGenerateZImage(in: mfluxBinaryDir)
+    }
+
+    /// Union ControlNet CLI (Z-Image). Present only on mflux-cv.
+    func mfluxZImageControlnetBinaryPath() -> String {
+        BinaryDetector.mfluxGenerateZImageControlnet(in: mfluxBinaryDir)
+    }
+
+    /// Depth ControlNet CLI (Krea 2). Present only on mflux-cv.
+    func mfluxKrea2ControlnetBinaryPath() -> String {
+        BinaryDetector.mfluxGenerateKrea2Controlnet(in: mfluxBinaryDir)
+    }
+
+    /// True when the Z-Image Union ControlNet CLI resolves (mflux-cv backend).
+    var hasZImageControlnet: Bool {
+        !mfluxZImageControlnetBinaryPath().isEmpty
+    }
+
+    /// True when the Krea 2 depth ControlNet CLI resolves (mflux-cv backend).
+    var hasKrea2Controlnet: Bool {
+        !mfluxKrea2ControlnetBinaryPath().isEmpty
+    }
+
+    /// True when the configured Krea 2 depth checkpoint exists on disk.
+    var krea2DepthControlnetResolved: Bool {
+        !krea2DepthControlnetPath.isEmpty
+            && FileManager.default.fileExists(atPath: krea2DepthControlnetPath)
+    }
+
+    /// The known default location of the Krea 2 depth checkpoint on the external
+    /// models disk. Returns it only when present, otherwise "".
+    private static func defaultKrea2DepthCheckpoint() -> String {
+        let known = "/Volumes/verga - Data/ai-models/controlnet/krea2-depth/depth-control-lora.safetensors"
+        return FileManager.default.fileExists(atPath: known) ? known : ""
     }
 
     func mfluxSeedVR2BinaryPath() -> String {

@@ -31,16 +31,21 @@ enum ZImageRunnerSpec: JobRunnerSpec {
     }
 
     static func binaryName(job: ZImageJob) -> String {
-        job.isTurbo ? "mflux-generate-z-image-turbo" : "mflux-generate-z-image"
+        if job.hasControls { return "mflux-generate-z-image-controlnet" }
+        return job.isTurbo ? "mflux-generate-z-image-turbo" : "mflux-generate-z-image"
     }
 
     static func binaryPath(job: ZImageJob, settings: AppSettings) -> String {
-        settings.mfluxZImageBinaryPath(turbo: job.isTurbo)
+        if job.hasControls { return settings.mfluxZImageControlnetBinaryPath() }
+        return settings.mfluxZImageBinaryPath(turbo: job.isTurbo)
     }
 
     /// Q8/Q4: one-time mflux-save quantization pass into the cache dir — unless a
-    /// pre-quantized repo exists (Turbo Q4), which loads directly.
+    /// pre-quantized repo exists (Turbo Q4), which loads directly. ControlNet must
+    /// load the `z-image-controlnet` alias and quantize in memory (a saved turbo dir
+    /// carries no Union ControlNet config), so it never saves.
     static func quantSaveDestination(job: ZImageJob, settings: AppSettings) -> URL? {
+        guard !job.hasControls else { return nil }
         guard job.quantize > 0 else { return nil }
         if job.modelVariant.preQuantizedRepoID(quantize: job.quantize) != nil { return nil }
         return job.modelVariant.savedModelPath(quantize: job.quantize, in: settings.effectiveMfluxCacheDir)
@@ -95,6 +100,9 @@ enum ZImageRunnerSpec: JobRunnerSpec {
     /// mirrors buildArgs. `modelVariantRaw` tells the driver which ModelConfig
     /// (Turbo vs base) to construct.
     static func driverRequest(job: ZImageJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // ControlNet has no path in the warm shared driver (it only builds plain
+        // t2i ZImage). Fall back to the CLI whenever a control is engaged.
+        guard !job.hasControls else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let loras = job.loras.filter { $0.enabled && $0.isValid && $0.modelFamily == .zimage }
         let loraKey = loras.map { "\($0.path)@\(String(format: "%.2f", $0.strength))" }.joined(separator: ",")
@@ -131,7 +139,59 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         )
     }
 
+    /// Union ControlNet path. Uses the `z-image-controlnet` alias (a saved/turbo
+    /// dir carries no Union config), quantizes in memory, and is guidance-free with
+    /// no img2img (`add_image_generator_arguments`, not img2img) — so no
+    /// `--guidance` / `--negative-prompt` / `--image-path`.
+    private static func controlnetArgs(
+        job: ZImageJob, controls cn: [ControlEntry], ctx: JobRunContext, settings: AppSettings
+    ) -> [String] {
+        var args: [String] = ["--model", "z-image-controlnet"]
+
+        args += ["--prompt", job.prompt]
+        args += ["--width", "\(job.width)", "--height", "\(job.height)"]
+        args += ["--steps", "\(job.steps)"]
+        args += ["--output", ctx.outputFile]
+
+        if job.seeds.isEmpty {
+            args += ["--seed", "\(ctx.seed)"]
+        } else {
+            args += ["--seed"] + job.seeds.map { "\($0)" }
+        }
+
+        // Must quantize in memory: the alias resolves to the fp16 Union repo.
+        if job.quantize > 0 {
+            args += ["--quantize", "\(job.quantize)"]
+        }
+
+        // One repeatable --control per entry. Emit type:path:strength so a hint
+        // path containing a colon still reconstructs (parser rejoins the middle).
+        for c in cn {
+            args += ["--control", "\(c.type.rawValue):\(c.hintImagePath):\(String(format: "%.2f", c.strength))"]
+        }
+        args += ["--controlnet-strength", String(format: "%.2f", job.controlnetStrength)]
+
+        let enabledLoras = job.loras.filter { $0.enabled && $0.isValid && $0.modelFamily == .zimage }
+        if !enabledLoras.isEmpty {
+            args += ["--lora-paths"] + enabledLoras.map(\.path)
+            args += ["--lora-scales"] + enabledLoras.map { String(format: "%.2f", $0.strength) }
+        }
+
+        if settings.mlxCacheLimitGB > 0 {
+            args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
+        }
+
+        args += ["--stepwise-image-output-dir", ctx.stepwiseDir.path]
+
+        return args
+    }
+
     static func buildArgs(job: ZImageJob, ctx: JobRunContext, settings: AppSettings) -> [String] {
+        let cn = job.controls.filter { $0.isValid }
+        if !cn.isEmpty {
+            return controlnetArgs(job: job, controls: cn, ctx: ctx, settings: settings)
+        }
+
         var args: [String] = []
 
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)

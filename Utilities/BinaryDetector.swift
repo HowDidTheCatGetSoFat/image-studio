@@ -76,6 +76,22 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-z-image")
     }
 
+    /// Returns the full path to mflux-generate-z-image-controlnet (Union ControlNet).
+    /// Present only in mflux-cv today; absent on upstream mflux (like Mage Flow).
+    static func mfluxGenerateZImageControlnet(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-z-image-controlnet") }
+        let path = "\(dir)/mflux-generate-z-image-controlnet"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-z-image-controlnet")
+    }
+
+    /// Returns the full path to mflux-generate-krea2-controlnet (depth ControlNet).
+    /// Present only in mflux-cv today; absent on upstream mflux.
+    static func mfluxGenerateKrea2Controlnet(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-krea2-controlnet") }
+        let path = "\(dir)/mflux-generate-krea2-controlnet"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-krea2-controlnet")
+    }
+
     /// Returns the full path to mflux-upscale-seedvr2 given a binary directory.
     static func mfluxUpscaleSeedVR2(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-upscale-seedvr2") }

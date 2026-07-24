@@ -16,6 +16,8 @@ struct ZImageFormState: Codable {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 0.4
     var board: String = ""
 
     init() {}
@@ -34,6 +36,8 @@ struct ZImageFormState: Codable {
         loras = (try? c.decode([LoraEntry].self, forKey: .loras)) ?? []
         imagePath = (try? c.decode(String.self, forKey: .imagePath)) ?? ""
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
+        controls = (try? c.decode([ControlEntry].self, forKey: .controls)) ?? []
+        controlnetStrength = (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 0.4
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -57,6 +61,8 @@ final class ZImageParamsPanelState {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 0.4
     var board: String = ""
 
     /// True for the distilled, guidance-free Turbo variant.
@@ -93,6 +99,11 @@ final class ZImageParamsPanelState {
             quantize = s.quantize
             imagePath = s.imagePath
             imageStrength = s.imageStrength
+            // Drop a persisted control stack when the current backend can't run it,
+            // so a stale stack never routes to a missing CLI (and never gets stuck
+            // behind a hidden panel).
+            controls = settings.hasZImageControlnet ? s.controls : []
+            controlnetStrength = s.controlnetStrength
             board = s.board
             loras = s.loras.isEmpty ? library.defaultLoras(for: .zimage) : s.loras
             seed = -1
@@ -123,6 +134,8 @@ final class ZImageParamsPanelState {
         s.loras = loras
         s.imagePath = imagePath
         s.imageStrength = imageStrength
+        s.controls = controls
+        s.controlnetStrength = controlnetStrength
         s.board = board
         return s
     }
@@ -152,6 +165,8 @@ final class ZImageParamsPanelState {
         if let savedLoras = meta.loras { loras = savedLoras }
         imagePath = meta.imagePath ?? ""
         imageStrength = meta.imageStrength ?? 0.75
+        controls = meta.controls ?? []
+        controlnetStrength = meta.controlnetStrength ?? 0.4
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -177,6 +192,8 @@ final class ZImageParamsPanelState {
             loras: loras,
             imagePath: imagePath,
             imageStrength: imageStrength,
+            controls: controls,
+            controlnetStrength: controlnetStrength,
             board: board
         )
         if count > 1 {
@@ -189,7 +206,13 @@ final class ZImageParamsPanelState {
         return job
     }
 
-    func isReadyToGenerate(settings _: AppSettings) -> Bool {
-        canGenerate
+    func isReadyToGenerate(settings: AppSettings) -> Bool {
+        guard canGenerate else { return false }
+        // A control stack requires the Union controlnet CLI (mflux-cv backend);
+        // block rather than route a job to a missing binary.
+        if controls.contains(where: { $0.isValid }) {
+            return settings.hasZImageControlnet
+        }
+        return true
     }
 }

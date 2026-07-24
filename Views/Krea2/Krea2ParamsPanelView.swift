@@ -26,6 +26,12 @@ struct Krea2ParamsPanelView: View {
         params.guidance != 1.0
     }
 
+    /// A depth control with a hint image is active. Depth-control and img2img both
+    /// claim `--image-path`, so the two sections are mutually exclusive in the UI.
+    private var depthActive: Bool {
+        params.controls.contains { $0.isValid }
+    }
+
     /// Learned-time estimate for the current Krea 2 configuration.
     private var estimate: TimingStore.Estimate? {
         timing.estimate(
@@ -68,18 +74,46 @@ struct Krea2ParamsPanelView: View {
 
         Divider()
 
-        SectionContainerView(
-            title: "Image Input",
-            info: "Optional reference image for image-to-image generation. Drag an image "
-                + "here or click to browse. Higher strength = closer to the original image. "
-                + "Lower strength = more creative, prompt dominates."
-        ) {
-            img2ImgSection
-        }
-        .onAppear { clipboardMonitor.start() }
-        .onDisappear { clipboardMonitor.stop() }
+        if !depthActive {
+            SectionContainerView(
+                title: "Image Input",
+                info: "Optional reference image for image-to-image generation. Drag an image "
+                    + "here or click to browse. Higher strength = closer to the original image. "
+                    + "Lower strength = more creative, prompt dominates."
+            ) {
+                img2ImgSection
+            }
+            .onAppear { clipboardMonitor.start() }
+            .onDisappear { clipboardMonitor.stop() }
 
-        Divider()
+            Divider()
+        }
+
+        if depthActive || (settings.hasKrea2Controlnet && params.imagePath.isEmpty) {
+            SectionContainerView(
+                title: "Depth ControlNet",
+                info: "Lock the composition to a reference's depth. Drop the raw image — mflux "
+                    + "computes the depth map (DepthPro) and steers Krea 2 to match it. Mutually "
+                    + "exclusive with img2img above."
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !settings.krea2DepthControlnetResolved {
+                        Text("Set the Krea 2 depth checkpoint (.safetensors) in Settings → Models before generating.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    ControlStackPanel(
+                        controls: $params.controls,
+                        globalStrength: $params.controlnetStrength,
+                        supportedTypes: [.depth],
+                        maxControls: 1,
+                        globalStrengthLabel: "Depth strength"
+                    )
+                }
+            }
+
+            Divider()
+        }
 
         SectionContainerView(
             title: "Folder",

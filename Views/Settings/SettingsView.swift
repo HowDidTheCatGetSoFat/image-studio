@@ -252,6 +252,25 @@ struct SettingsView: View {
                 }
             }
 
+            if s.hasKrea2Controlnet {
+                Section("Krea 2 Depth ControlNet") {
+                    HStack {
+                        TextField("Depth checkpoint (.safetensors)", text: $s.krea2DepthControlnetPath)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Browse…") { browseKrea2DepthCheckpoint() }
+                    }
+                    HStack {
+                        let path = s.krea2DepthControlnetPath
+                        let exists = !path.isEmpty && FileManager.default.fileExists(atPath: path)
+                        Image(systemName: exists ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(exists ? .green : .red)
+                        Text(path.isEmpty ? "Required for Krea 2 depth ControlNet" : path)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            }
+
             Section("HuggingFace") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -420,6 +439,17 @@ struct SettingsView: View {
         panel.title = "Choose mflux Binary Directory"
         if panel.runModal() == .OK, let url = panel.url {
             settings.mfluxBinaryDir = url.path
+        }
+    }
+
+    private func browseKrea2DepthCheckpoint() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsOtherFileTypes = true
+        panel.title = "Choose Krea 2 Depth Checkpoint (.safetensors)"
+        if panel.runModal() == .OK, let url = panel.url {
+            settings.krea2DepthControlnetPath = url.path
         }
     }
 

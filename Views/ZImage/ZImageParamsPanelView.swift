@@ -76,6 +76,25 @@ struct ZImageParamsPanelView: View {
         .onAppear { clipboardMonitor.start() }
         .onDisappear { clipboardMonitor.stop() }
 
+        if settings.hasZImageControlnet || !params.controls.isEmpty {
+            Divider()
+            SectionContainerView(
+                title: "ControlNet",
+                info: "Guide the composition with control images (canny, depth, MLSD, HED, pose). "
+                    + "mflux extracts each map from the raw image, so drop the original — no "
+                    + "preprocessing needed. Stack up to 4. ControlNet runs guidance-free and "
+                    + "replaces the img2img reference above."
+            ) {
+                ControlStackPanel(
+                    controls: $params.controls,
+                    globalStrength: $params.controlnetStrength,
+                    supportedTypes: [.canny, .depth, .mlsd, .hed, .pose],
+                    maxControls: 4,
+                    globalStrengthLabel: "ControlNet strength"
+                )
+            }
+        }
+
         Divider()
 
         SectionContainerView(

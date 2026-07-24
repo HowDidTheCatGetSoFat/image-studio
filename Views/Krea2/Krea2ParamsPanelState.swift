@@ -15,6 +15,8 @@ struct Krea2FormState: Codable {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 1.0
     var board: String = ""
 
     init() {}
@@ -31,6 +33,8 @@ struct Krea2FormState: Codable {
         loras = (try? c.decode([LoraEntry].self, forKey: .loras)) ?? []
         imagePath = (try? c.decode(String.self, forKey: .imagePath)) ?? ""
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
+        controls = (try? c.decode([ControlEntry].self, forKey: .controls)) ?? []
+        controlnetStrength = (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -51,6 +55,8 @@ final class Krea2ParamsPanelState {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 1.0
     var board: String = ""
 
     var canGenerate: Bool {
@@ -70,6 +76,11 @@ final class Krea2ParamsPanelState {
             quantize = s.quantize
             imagePath = s.imagePath
             imageStrength = s.imageStrength
+            // Drop a persisted depth control when the current backend can't run it,
+            // so a stale control never routes to a missing CLI (and never gets stuck
+            // behind a hidden panel).
+            controls = settings.hasKrea2Controlnet ? s.controls : []
+            controlnetStrength = s.controlnetStrength
             board = s.board
             loras = s.loras.isEmpty ? library.defaultLoras(for: .krea2) : s.loras
             seed = -1
@@ -99,6 +110,8 @@ final class Krea2ParamsPanelState {
         s.loras = loras
         s.imagePath = imagePath
         s.imageStrength = imageStrength
+        s.controls = controls
+        s.controlnetStrength = controlnetStrength
         s.board = board
         return s
     }
@@ -127,6 +140,8 @@ final class Krea2ParamsPanelState {
         if let savedLoras = meta.loras { loras = savedLoras }
         imagePath = meta.imagePath ?? ""
         imageStrength = meta.imageStrength ?? 0.75
+        controls = meta.controls ?? []
+        controlnetStrength = meta.controlnetStrength ?? 1.0
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -151,6 +166,8 @@ final class Krea2ParamsPanelState {
             loras: loras,
             imagePath: imagePath,
             imageStrength: imageStrength,
+            controls: controls,
+            controlnetStrength: controlnetStrength,
             board: board
         )
         if count > 1 {
@@ -163,7 +180,14 @@ final class Krea2ParamsPanelState {
         return job
     }
 
-    func isReadyToGenerate(settings _: AppSettings) -> Bool {
-        canGenerate
+    func isReadyToGenerate(settings: AppSettings) -> Bool {
+        guard canGenerate else { return false }
+        // A depth control needs both the controlnet CLI and a resolved checkpoint,
+        // else the CLI receives an empty --controlnet-path and fails only after a
+        // full (wasted) base-model load.
+        if controls.contains(where: { $0.isValid }) {
+            return settings.hasKrea2Controlnet && settings.krea2DepthControlnetResolved
+        }
+        return true
     }
 }

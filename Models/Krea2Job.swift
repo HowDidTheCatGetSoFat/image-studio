@@ -30,8 +30,18 @@ final class Krea2Job: Identifiable {
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
     var imageStrength: Double
+    /// Depth ControlNet: a single valid entry (type `.depth`) switches the job to
+    /// the `mflux-generate-krea2-controlnet` CLI; its hint image feeds `--image-path`.
+    var controls: [ControlEntry]
+    /// Depth ControlNet merge strength (`--controlnet-strength`, default 1.0).
+    var controlnetStrength: Double
     /// Output subfolder within the global output directory. Empty string = root.
     var board: String
+
+    /// True when a depth control has a hint image (drives CLI routing).
+    var hasControls: Bool {
+        controls.contains { $0.isValid }
+    }
 
     var status: JobStatus
     /// Raw stdout/stderr from the generation process. Appended in real time during a run.
@@ -78,6 +88,8 @@ final class Krea2Job: Identifiable {
         loras: [LoraEntry] = [],
         imagePath: String = "",
         imageStrength: Double = 0.75,
+        controls: [ControlEntry] = [],
+        controlnetStrength: Double = 1.0,
         board: String = "Default",
         createdAt: Date = Date()
     ) {
@@ -94,6 +106,8 @@ final class Krea2Job: Identifiable {
         self.loras = loras
         self.imagePath = imagePath
         self.imageStrength = imageStrength
+        self.controls = controls
+        self.controlnetStrength = controlnetStrength
         self.board = board
         status = .pending
         log = ""
@@ -107,6 +121,7 @@ extension Krea2Job: Codable {
     enum CodingKeys: String, CodingKey {
         case id, prompt, negativePrompt
         case width, height, seed, seeds, steps, guidance, quantize, loras, imagePath, imageStrength, board
+        case controls, controlnetStrength
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -127,6 +142,8 @@ extension Krea2Job: Codable {
             loras: (try? c.decode([LoraEntry].self, forKey: .loras)) ?? [],
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
+            controls: (try? c.decode([ControlEntry].self, forKey: .controls)) ?? [],
+            controlnetStrength: (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
             createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
         )
@@ -156,6 +173,8 @@ extension Krea2Job: Codable {
         try c.encode(loras, forKey: .loras)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
+        try c.encode(controls, forKey: .controls)
+        try c.encode(controlnetStrength, forKey: .controlnetStrength)
         try c.encode(board, forKey: .board)
         try c.encode(status, forKey: .status)
         try c.encode(log, forKey: .log)

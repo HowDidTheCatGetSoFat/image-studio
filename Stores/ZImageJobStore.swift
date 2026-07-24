@@ -57,6 +57,8 @@ final class ZImageJobStore {
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
                 loras: batchJob.loras,
+                controls: batchJob.controls,
+                controlnetStrength: batchJob.controlnetStrength,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

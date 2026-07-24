@@ -103,6 +103,8 @@ nonisolated struct Krea2Metadata: Codable {
             loras: job.loras.isEmpty ? nil : job.loras,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            controls: job.hasControls ? job.controls.filter { $0.isValid } : nil,
+            controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -121,6 +123,8 @@ nonisolated struct Krea2Metadata: Codable {
     var loras: [LoraEntry]?
     var imagePath: String?
     var imageStrength: Double?
+    var controls: [ControlEntry]?
+    var controlnetStrength: Double?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?
@@ -144,6 +148,8 @@ nonisolated struct ZImageMetadata: Codable {
             loras: job.loras.isEmpty ? nil : job.loras,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            controls: job.hasControls ? job.controls.filter { $0.isValid } : nil,
+            controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -165,6 +171,8 @@ nonisolated struct ZImageMetadata: Codable {
     var loras: [LoraEntry]?
     var imagePath: String?
     var imageStrength: Double?
+    var controls: [ControlEntry]?
+    var controlnetStrength: Double?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?

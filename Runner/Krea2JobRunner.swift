@@ -19,12 +19,12 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     static let outputPrefix = "krea2"
     static let encodingLabel = "Generating"
 
-    static func binaryName(job _: Krea2Job) -> String {
-        "mflux-generate-krea2"
+    static func binaryName(job: Krea2Job) -> String {
+        job.hasControls ? "mflux-generate-krea2-controlnet" : "mflux-generate-krea2"
     }
 
-    static func binaryPath(job _: Krea2Job, settings: AppSettings) -> String {
-        settings.mfluxKrea2BinaryPath()
+    static func binaryPath(job: Krea2Job, settings: AppSettings) -> String {
+        job.hasControls ? settings.mfluxKrea2ControlnetBinaryPath() : settings.mfluxKrea2BinaryPath()
     }
 
     /// Q8/Q4: one-time mflux-save quantization pass into the cache dir.
@@ -72,7 +72,9 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         // cannot ride the warm shared driver (which would reuse the unmodified weights).
         // Fall back to the CLI path (buildArgs wires --krea2-uncensor) whenever it is engaged.
         let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
-        guard uncensor == 1.0 else { return nil }
+        // Depth ControlNet has no warm-driver path (the driver builds plain t2i Krea2),
+        // and uncensor rescales weights at construction — both force the CLI.
+        guard uncensor == 1.0, !job.hasControls else { return nil }
         var model = FluxModelVariant.krea2.mfluxModelID
         var quantizeArg: Int?
         if job.quantize > 0 {
@@ -158,8 +160,16 @@ enum Krea2RunnerSpec: JobRunnerSpec {
             args += ["--quantize", "\(job.quantize)"]
         }
 
-        // img2img: an init image seeds the latents; empty path = pure text-to-image.
-        if !job.imagePath.isEmpty {
+        // Depth ControlNet and img2img both claim --image-path and are mutually
+        // exclusive (add_depth_arguments registers NO --image-strength). A valid
+        // depth control routes the raw hint to --image-path (mflux computes depth)
+        // and adds the required checkpoint + global strength; otherwise fall back
+        // to the plain img2img path.
+        if let depth = job.controls.first(where: { $0.isValid }) {
+            args += ["--controlnet-path", settings.krea2DepthControlnetPath]
+            args += ["--image-path", depth.hintImagePath]
+            args += ["--controlnet-strength", String(format: "%.2f", job.controlnetStrength)]
+        } else if !job.imagePath.isEmpty {
             args += [
                 "--image-path", job.imagePath,
                 "--image-strength", String(format: "%.2f", job.imageStrength),
