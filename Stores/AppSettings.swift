@@ -89,6 +89,7 @@ class AppSettings {
         var lastKrea2: Krea2FormState?
         /// Z-Image last-used form (remembered across launches)
         var lastZImage: ZImageFormState?
+        var lastMageFlow: MageFlowFormState?
         /// SeedVR2 upscale defaults (remembered across launches)
         var seedVR2Use7B: Bool?
         var seedVR2Quantize: Int?
@@ -328,6 +329,11 @@ class AppSettings {
         didSet { save() }
     }
 
+    /// Last-used Mage Flow form, restored on next launch.
+    var lastMageFlow: MageFlowFormState? {
+        didSet { save() }
+    }
+
     // MARK: - SeedVR2 upscale defaults
 
     /// Default SeedVR2 model size: false = 3B (fast), true = 7B (quality).
@@ -538,6 +544,7 @@ class AppSettings {
         lastIdeogramSeed = s.lastIdeogramSeed
         lastKrea2 = s.lastKrea2
         lastZImage = s.lastZImage
+        lastMageFlow = s.lastMageFlow
         seedVR2Use7B = s.seedVR2Use7B ?? false
         seedVR2Quantize = s.seedVR2Quantize ?? 8
         seedVR2Scale = s.seedVR2Scale ?? 2
@@ -675,6 +682,7 @@ class AppSettings {
         s.ideogram4CfgEnd = ideogram4CfgEnd
         s.lastKrea2 = lastKrea2
         s.lastZImage = lastZImage
+        s.lastMageFlow = lastMageFlow
         s.seedVR2Use7B = seedVR2Use7B
         s.seedVR2Quantize = seedVR2Quantize
         s.seedVR2Scale = seedVR2Scale

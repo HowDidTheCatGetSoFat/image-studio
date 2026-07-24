@@ -69,6 +69,21 @@ final class MageFlowParamsPanelState {
     }
 
     func applyDefaults(settings: AppSettings) {
+        // Restore the last-used form across launches when present; otherwise fall
+        // back to the model defaults from Settings → Models.
+        if let s = settings.lastMageFlow {
+            variant = s.variant.isMageFlow ? s.variant : .mageFlowTurbo
+            prompt = s.prompt
+            negativePrompt = s.negativePrompt
+            width = s.width
+            height = s.height
+            steps = s.steps
+            guidance = s.guidance
+            quantize = s.quantize
+            board = s.board
+            seed = -1
+            return
+        }
         let d = settings.resolvedDefaults(for: variant)
         steps = d.steps
         guidance = d.guidance

@@ -125,6 +125,29 @@ struct ModelDefaultsView: View {
                 .padding(.vertical, 2)
                 .tag(Selection.model(.zimage))
             }
+            Section("Mage Flow") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow Turbo").font(.callout)
+                    Text("Turbo · \(FluxModelVariant.mageFlowTurbo.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlowTurbo))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow").font(.callout)
+                    Text("RL · \(FluxModelVariant.mageFlow.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlow))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow Base").font(.callout)
+                    Text("Base · \(FluxModelVariant.mageFlowBase.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlowBase))
+            }
             Section("Upscale") {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SeedVR2").font(.callout)
@@ -155,6 +178,8 @@ struct ModelDefaultsView: View {
                         krea2FormContent()
                     } else if selectedModel.isZImage {
                         zimageFormContent(model: selectedModel)
+                    } else if selectedModel.isMageFlow {
+                        mageFlowFormContent(model: selectedModel)
                     } else {
                         formContent(model: selectedModel, defaults: settings.defaults(for: selectedModel))
                     }

@@ -1430,6 +1430,7 @@ struct ContentView: View {
     private func generateMageFlow(count: Int) {
         guard mageFlowParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = mageFlowParams.variant
+        settings.lastMageFlow = mageFlowParams.snapshot()
         settings.recordPromptUse(mageFlowParams.prompt)
         let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(mageFlowParams.prompt), 10)
