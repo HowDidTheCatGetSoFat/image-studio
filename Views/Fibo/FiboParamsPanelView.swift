@@ -361,24 +361,8 @@ struct FiboParamsPanelView: View {
                 }
             }
         }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let path = paths.first else { return false }
-            let ext = (path as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            params.imagePath = path
-            return true
-        }, isTargeted: { isImageDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isImageDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async {
-                    self.params.imagePath = url.path
-                }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isImageDropTargeted) { paths in
+            if let path = paths.first { params.imagePath = path }
         }
         .dropHighlight(isImageDropTargeted)
     }
@@ -457,27 +441,8 @@ struct FiboParamsPanelView: View {
                 }
             }
         }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let path = paths.first else { return false }
-            let ext = (path as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            params.maskPath = path
-            return true
-        }, isTargeted: { isMaskDropTargeted = $0 })
-        // In-app gallery drags arrive as a plain path String; Finder drags arrive as
-        // public.file-url, so both destinations are needed (same pairing as the
-        // source-image well above).
-        .onDrop(of: [.fileURL], isTargeted: $isMaskDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async {
-                    self.params.maskPath = url.path
-                }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isMaskDropTargeted) { paths in
+            if let path = paths.first { params.maskPath = path }
         }
         .dropHighlight(isMaskDropTargeted)
     }

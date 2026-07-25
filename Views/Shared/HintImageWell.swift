@@ -29,22 +29,8 @@ struct HintImageWell: View {
         }
         .onAppear { clipboardMonitor.start() }
         .onDisappear { clipboardMonitor.stop() }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let dropped = paths.first else { return false }
-            let ext = (dropped as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            path = dropped
-            return true
-        }, isTargeted: { isDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async { self.path = url.path }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isDropTargeted) { paths in
+            if let dropped = paths.first { path = dropped }
         }
         .dropHighlight(isDropTargeted)
     }
