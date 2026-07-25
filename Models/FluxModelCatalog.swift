@@ -36,10 +36,12 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// (1.0/3.5/5.0, i.e. CFG on and off) and prompt length; the sibling
     /// `Fibo-Edit-RMBG` checkpoint is clean through the exact same code path, its
     /// 846 transformer tensor names match one-for-one, and base FIBO is clean with
-    /// CFG — so this is the checkpoint, not the port or the arguments. (The repo also
-    /// ships a `transformer_old/` and its `transformer/config.json` records
-    /// `_name_or_path: …/base_pipeline/transformer`, which suggests the base
-    /// pipeline's weights were published in place of the edit-trained ones.)
+    /// CFG — so this is the checkpoint, not the port or the arguments. Narrowed to
+    /// the transformer: the two repos ship byte-identical `vae` and `text_encoder`
+    /// blobs, and the `transformer_old/` the repo also publishes fails exactly the
+    /// same way (tested — so it is not a case of the base pipeline's weights having
+    /// been uploaded in place of the edit-trained ones, which the shared
+    /// `_name_or_path: …/base_pipeline/transformer` had suggested).
     /// Everything below stays wired: re-listing it in ``allModels`` and the picker is
     /// all it takes once upstream fixes the weights.
     case fiboEdit = "fibo-edit"
