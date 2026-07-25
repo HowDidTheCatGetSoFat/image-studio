@@ -123,35 +123,77 @@ struct MageFlowStepwisePreviewView: View {
 /// this is the queue-reselect path and does not duplicate the metadata panel yet.
 struct MageFlowCompletedPreviewView: View {
     let job: MageFlowJob
+    var onRemix: ((MageFlowMetadata) -> Void)?
+    var onApplySettings: ((MageFlowMetadata) -> Void)?
 
     @State private var image: NSImage?
+    @State private var showingLog: Bool = false
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.05)
-            if let img = image {
-                Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
-            } else {
-                ProgressView()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .padding()
-        .contextMenu {
-            if let path = job.outputPath {
-                Button("Copy Image") {
-                    guard let img = NSImage(contentsOfFile: path) else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.writeObjects([img])
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black.opacity(0.05)
+                if let img = image {
+                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    ProgressView()
                 }
-                Button("Reveal in Finder") {
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .padding()
+            .contextMenu {
+                if let path = job.outputPath {
+                    Button("Copy Image") {
+                        guard let img = NSImage(contentsOfFile: path) else { return }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.writeObjects([img])
+                    }
+                    Divider()
+                }
+                if let fn = onApplySettings { Button("Apply Settings") { fn(metadata) } }
+                if let fn = onRemix { Button("Remix (new seed)") { fn(metadata) } }
+                if let path = job.outputPath {
+                    Divider()
+                    Button("Reveal in Finder") {
+                        NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                    }
+                }
+            }
+
+            ImageMetadataPanel(
+                info: ImageMetadataInfo(mageFlowJob: job),
+                onApplySettings: onApplySettings.map { fn in { fn(metadata) } },
+                onRemix: onRemix.map { fn in { fn(metadata) } },
+                onUseInImg2Img: nil,
+                onRevealInFinder: job.outputPath.map { path in {
                     NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
                 }
-            }
+                },
+                onShowLog: job.log.isEmpty ? nil : { showingLog = true }
+            )
         }
         .onAppear { loadImage() }
         .onChange(of: job.outputPath) { _, _ in loadImage() }
+        .sheet(isPresented: $showingLog) { logSheet }
+    }
+
+    private var metadata: MageFlowMetadata {
+        MageFlowMetadata.from(job: job)
+    }
+
+    private var logSheet: some View {
+        NavigationStack {
+            LogTextView(text: job.log, fontSize: NSFont.smallSystemFontSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle("Generation Log")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingLog = false }
+                    }
+                }
+        }
+        .frame(width: 640, height: 480)
     }
 
     private func loadImage() {

@@ -48,6 +48,12 @@ struct GalleryItem: Identifiable, Equatable {
         if name.hasPrefix("mageflow") { return .mageFlow }
         if name.hasPrefix("qwen") { return .qwen }
         if name.hasPrefix("fibo") { return .fibo }
+        // A generic image_*.png (the Flux prefix) whose Flux-shaped sidecar records a
+        // non-Flux variant: older app versions ran z-image / krea2 through the Flux
+        // pipeline, so honor the recorded variant instead of defaulting to Flux.
+        if name.hasPrefix("image"), let variant = metadata?.model, variant.family != .flux {
+            return variant.family
+        }
         if name.hasPrefix("seedvr2") {
             // Prefer the embedded source metadata (definitive, and correct even for a
             // chained upscale whose source filename is itself "seedvr2_…").

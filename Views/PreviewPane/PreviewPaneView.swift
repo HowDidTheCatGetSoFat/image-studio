@@ -161,7 +161,11 @@ struct PreviewPaneView: View {
                     case .running:
                         MageFlowStepwisePreviewView(job: job, onCancel: onCancel)
                     case .completed:
-                        MageFlowCompletedPreviewView(job: job)
+                        MageFlowCompletedPreviewView(
+                            job: job,
+                            onRemix: onRemixMageFlow,
+                            onApplySettings: onApplyMageFlowSettings
+                        )
                     case let .failed(msg):
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")

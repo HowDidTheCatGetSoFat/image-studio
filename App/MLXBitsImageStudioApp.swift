@@ -92,6 +92,11 @@ struct MLXBitsImageStudioApp: App {
         ideogram4Runner.driver = driver
         krea2Runner.driver = driver
         zimageRunner.driver = driver
+        // Mage Flow txt2img (base / RL / Turbo) rides the warm driver too — all its
+        // jobs qualify (no img2img / VLM), so MageFlowRunnerSpec.driverRequest always
+        // builds a request. Depends on the driver's mage_flow _generate_kwargs branch
+        // + TE-keep (both wired) or a warm job crashes on the ideogram default kwargs.
+        mageFlowRunner.driver = driver
         // Qwen-Image txt2img uses the warm driver; the edit variant is CLI-only
         // (QwenRunnerSpec.driverRequest returns nil for it).
         qwenRunner.driver = driver

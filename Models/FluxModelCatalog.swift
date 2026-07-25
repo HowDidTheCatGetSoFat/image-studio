@@ -135,6 +135,20 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && !isQwen && !isFibo && self != .custom
     }
 
+    /// The ``ModelFamily`` this variant belongs to. Used to classify a gallery image
+    /// by its recorded variant when the filename prefix is ambiguous (older app
+    /// versions saved z-image/krea2 generations as generic `image_*.png` with a
+    /// Flux-shaped sidecar whose `model` names the real variant).
+    var family: ModelFamily {
+        if isIdeogram4 { return .ideogram4 }
+        if isKrea2 { return .krea2 }
+        if isZImage { return .zimage }
+        if isMageFlow { return .mageFlow }
+        if isQwen { return .qwen }
+        if isFibo { return .fibo }
+        return .flux
+    }
+
     var displayName: String {
         switch self {
         case .flux2Klein4B: "FLUX.2 Klein 4B"

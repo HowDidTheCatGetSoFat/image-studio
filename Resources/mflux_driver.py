@@ -143,7 +143,7 @@ class WarmModel:
     def evict_text_encoder(self):
         import mlx.core as mx
 
-        if self.family in ("ideogram4", "z_image", "qwen", "fibo"):
+        if self.family in ("ideogram4", "z_image", "qwen", "fibo", "mage_flow"):
             return  # no encode wrapper / reload path wired — keep the TE resident
         if getattr(self.model, "text_encoder", None) is None:
             return
@@ -391,6 +391,19 @@ def _generate_kwargs(req, seed, prompt):
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
             "scheduler": "linear",
+        }
+    if family == "mage_flow":
+        # Mage Flow txt2img (base / RL / Turbo). No img2img. Turbo runs guidance 1.0
+        # (no CFG); the RL/base variants use CFG + negative prompt.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 5.0),
+            "negative_prompt": req.get("negative_prompt"),
+            "scheduler": "mage_flow",
         }
     if family == "fibo":
         # FIBO txt2img: the prompt is a valid JSON object (plain text is CLI-only,
