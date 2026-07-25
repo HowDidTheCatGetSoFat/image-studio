@@ -91,6 +91,7 @@ class AppSettings {
         var lastZImage: ZImageFormState?
         var lastMageFlow: MageFlowFormState?
         var lastQwen: QwenFormState?
+        var lastFibo: FiboFormState?
         /// Local path to the Krea 2 depth-control checkpoint (required by the
         /// krea2-controlnet CLI). Empty until the user points at the .safetensors.
         var krea2DepthControlnetPath: String?
@@ -343,6 +344,11 @@ class AppSettings {
         didSet { save() }
     }
 
+    /// Last-used FIBO form, restored on next launch.
+    var lastFibo: FiboFormState? {
+        didSet { save() }
+    }
+
     /// Local path to the Krea 2 depth-control checkpoint (.safetensors). Required
     /// by the krea2-controlnet CLI; the Krea 2 depth panel gates on it.
     var krea2DepthControlnetPath: String {
@@ -561,6 +567,7 @@ class AppSettings {
         lastZImage = s.lastZImage
         lastMageFlow = s.lastMageFlow
         lastQwen = s.lastQwen
+        lastFibo = s.lastFibo
         krea2DepthControlnetPath = s.krea2DepthControlnetPath
             ?? Self.defaultKrea2DepthCheckpoint()
         seedVR2Use7B = s.seedVR2Use7B ?? false
@@ -702,6 +709,7 @@ class AppSettings {
         s.lastZImage = lastZImage
         s.lastMageFlow = lastMageFlow
         s.lastQwen = lastQwen
+        s.lastFibo = lastFibo
         // Persist verbatim: a never-written key stays nil (and re-triggers the
         // default pre-fill on first launch), while an explicit "" survives a
         // deliberate clear instead of silently reverting to the default.

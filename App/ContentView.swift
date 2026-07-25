@@ -37,6 +37,8 @@ struct ContentView: View {
     @Environment(MageFlowJobRunner.self) private var mageFlowRunner
     @Environment(QwenJobStore.self) private var qwenStore
     @Environment(QwenJobRunner.self) private var qwenRunner
+    @Environment(FiboJobStore.self) private var fiboStore
+    @Environment(FiboJobRunner.self) private var fiboRunner
     @Environment(SeedVR2JobStore.self) private var seedVR2Store
     @Environment(SeedVR2JobRunner.self) private var seedVR2Runner
     @Environment(GenerationCoordinator.self) private var coordinator
@@ -61,6 +63,7 @@ struct ContentView: View {
     @State private var zimageParams = ZImageParamsPanelState()
     @State private var mageFlowParams = MageFlowParamsPanelState()
     @State private var qwenParams = QwenParamsPanelState()
+    @State private var fiboParams = FiboParamsPanelState()
     /// Armed in `onAppear` when restoring the last-used model will change
     /// `params.model` away from its initial default. Swallows the resulting
     /// `onChange(of: params.model)` so the interactive "switch model → reset to
@@ -93,7 +96,7 @@ struct ContentView: View {
     private var isAnyStoreRunning: Bool {
         store.isRunning || ideogram4Store.isRunning || krea2Store.isRunning
             || zimageStore.isRunning || mageFlowStore.isRunning || qwenStore.isRunning
-            || seedVR2Store.isRunning
+            || fiboStore.isRunning || seedVR2Store.isRunning
     }
 
     /// Every image currently attached to an img2img / edit drop area, across the
@@ -107,6 +110,7 @@ struct ContentView: View {
         if !zimageParams.imagePath.isEmpty { paths.insert(zimageParams.imagePath) }
         if !qwenParams.imagePath.isEmpty { paths.insert(qwenParams.imagePath) }
         paths.formUnion(qwenParams.editImagePaths)
+        if !fiboParams.imagePath.isEmpty { paths.insert(fiboParams.imagePath) }
         return paths
     }
 
@@ -114,7 +118,8 @@ struct ContentView: View {
         ParamsPanelView(
             params: params, ideogramParams: ideogramParams,
             krea2Params: krea2Params, zimageParams: zimageParams,
-            mageFlowParams: mageFlowParams, qwenParams: qwenParams
+            mageFlowParams: mageFlowParams, qwenParams: qwenParams,
+            fiboParams: fiboParams
         )
         .frame(width: 350)
         .frame(maxHeight: .infinity)
@@ -130,6 +135,7 @@ struct ContentView: View {
                 if params.model.isZImage { return zimageParams.quantize }
                 if params.model.isMageFlow { return mageFlowParams.quantize }
                 if params.model.isQwen { return qwenParams.quantize }
+                if params.model.isFibo { return fiboParams.quantize }
                 return params.quantize
             },
             set: { v in
@@ -144,6 +150,8 @@ struct ContentView: View {
                     mageFlowParams.quantize = v
                 } else if params.model.isQwen {
                     qwenParams.quantize = v
+                } else if params.model.isFibo {
+                    fiboParams.quantize = v
                 } else {
                     params.quantize = v
                 }
@@ -219,6 +227,11 @@ struct ContentView: View {
                     : saved
                 return
             }
+            if m.isFibo {
+                // Realign the shared FIBO form to the picked variant (base vs Lite).
+                fiboParams.adoptVariant(m, settings: settings)
+                return
+            }
             guard m != .custom else { return }
             let d = settings.resolvedDefaults(for: m)
             params.steps = d.steps
@@ -249,11 +262,13 @@ struct ContentView: View {
             onApplyMageFlowSettings: { meta in applyMageFlow(meta, newSeed: false) },
             onRemixQwen: { meta in applyQwen(meta, newSeed: true); generate() },
             onApplyQwenSettings: { meta in applyQwen(meta, newSeed: false) },
+            onRemixFibo: { meta in applyFibo(meta, newSeed: true); generate() },
+            onApplyFiboSettings: { meta in applyFibo(meta, newSeed: false) },
             onUseInImg2Img: useInImg2Img,
             onCancel: {
                 runner.cancel(); ideogram4Runner.cancel(); krea2Runner.cancel()
                 zimageRunner.cancel(); mageFlowRunner.cancel(); qwenRunner.cancel()
-                seedVR2Runner.cancel()
+                fiboRunner.cancel(); seedVR2Runner.cancel()
             },
             onClear: clearPreview,
             onEditBoxesOverImage: editBoxesOverImage,
@@ -345,6 +360,7 @@ struct ContentView: View {
                 zimageParams.applyDefaults(settings: settings, library: loraLibrary)
                 mageFlowParams.applyDefaults(settings: settings)
                 qwenParams.applyDefaults(settings: settings, library: loraLibrary)
+                fiboParams.applyDefaults(settings: settings)
                 try? IdeogramPromptConfig.seedIfNeeded()
                 try? ScenarioPromptConfig.seedIfNeeded()
                 if settings.outputDir.isEmpty {
@@ -436,6 +452,14 @@ struct ContentView: View {
                 guard count > 1 else { return }
                 gallery.scan(outputDir: settings.outputDir)
             }
+            .onChange(of: fiboRunner.lastCompletedOutputPath) { _, path in
+                pendingSelectPath = path
+                gallery.scan(outputDir: settings.outputDir)
+            }
+            .onChange(of: fiboRunner.batchImageLanded) { _, count in
+                guard count > 1 else { return }
+                gallery.scan(outputDir: settings.outputDir)
+            }
             .onChange(of: seedVR2Runner.lastCompletedOutputPath) { _, path in
                 pendingSelectPath = path
                 gallery.scan(outputDir: settings.outputDir)
@@ -453,6 +477,7 @@ struct ContentView: View {
             .onChange(of: zimageStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: mageFlowStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: qwenStore.isRunning) { _, running in if !running { pumpQueues() } }
+            .onChange(of: fiboStore.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: seedVR2Store.isRunning) { _, running in if !running { pumpQueues() } }
             .onChange(of: gallery.items) { _, newItems in
                 guard let path = pendingSelectPath,
@@ -566,10 +591,10 @@ struct ContentView: View {
         }
     }
 
-    /// The active-job preview handlers, split out so the SwiftUI type-checker
-    /// doesn't time out on `bodyBase`'s modifier chain (adding a family here can
-    /// tip it over — keep these on their own view).
-    private var bodyBaseActiveJobs: some View {
+    /// The active-job preview handlers, split across two computed views so the
+    /// SwiftUI type-checker doesn't time out on `bodyBase`'s modifier chain
+    /// (adding a family here can tip it over — keep these split).
+    private var bodyBaseActiveJobsA: some View {
         bodyBaseSheets
         .onChange(of: runner.activeJob?.id) { _, id in
             guard let id, let job = store.jobs.first(where: { $0.id == id }) else { return }
@@ -591,6 +616,10 @@ struct ContentView: View {
             selectedGalleryItem = nil
             previewState = .activeZImageJob(job)
         }
+    }
+
+    private var bodyBaseActiveJobs: some View {
+        bodyBaseActiveJobsA
         .onChange(of: mageFlowRunner.activeJob?.id) { _, id in
             guard let id, let job = mageFlowStore.jobs.first(where: { $0.id == id }) else { return }
             selectedGalleryItem = nil
@@ -600,6 +629,11 @@ struct ContentView: View {
             guard let id, let job = qwenStore.jobs.first(where: { $0.id == id }) else { return }
             selectedGalleryItem = nil
             previewState = .activeQwenJob(job)
+        }
+        .onChange(of: fiboRunner.activeJob?.id) { _, id in
+            guard let id, let job = fiboStore.jobs.first(where: { $0.id == id }) else { return }
+            selectedGalleryItem = nil
+            previewState = .activeFiboJob(job)
         }
         .onChange(of: seedVR2Runner.activeJob?.id) { _, id in
             guard let id, let job = seedVR2Store.jobs.first(where: { $0.id == id }) else { return }
@@ -794,6 +828,20 @@ struct ContentView: View {
                     .environment(qwenRunner)
                     .environment(settings)
                     .environment(coordinator)
+                } else if params.modelFamily == .fibo {
+                    FiboQueueDrawerView(selectedJob: Binding(
+                        get: {
+                            if case let .activeFiboJob(j) = previewState { return j }
+                            return nil
+                        },
+                        set: { job in
+                            if let j = job { previewState = .activeFiboJob(j) }
+                        }
+                    ))
+                    .environment(fiboStore)
+                    .environment(fiboRunner)
+                    .environment(settings)
+                    .environment(coordinator)
                 } else {
                     QueueDrawerView(selectedJob: Binding(
                         get: {
@@ -842,6 +890,8 @@ struct ContentView: View {
                     mageFlowParams.isReadyToGenerate(settings: settings)
                 case .qwen:
                     qwenParams.isReadyToGenerate(settings: settings)
+                case .fibo:
+                    fiboParams.isReadyToGenerate(settings: settings)
                 case .seedvr2:
                     false // upscaler — never the picker-selected family
                 }
@@ -864,6 +914,7 @@ struct ContentView: View {
                     case .zimage: zimageParams.seed == -1
                     case .mageFlow: mageFlowParams.seed == -1
                     case .qwen: qwenParams.seed == -1
+                    case .fibo: fiboParams.seed == -1
                     case .seedvr2: false
                     }
                     if seedIsRandom {
@@ -929,6 +980,7 @@ struct ContentView: View {
         case .zimage: zimageParams.seed != -1
         case .mageFlow: mageFlowParams.seed != -1
         case .qwen: qwenParams.seed != -1
+        case .fibo: fiboParams.seed != -1
         case .seedvr2: false
         }
     }
@@ -948,6 +1000,7 @@ struct ContentView: View {
                     zimageParams.seed = -1
                     mageFlowParams.seed = -1
                     qwenParams.seed = -1
+                    fiboParams.seed = -1
                 } label: {
                     Image(systemName: "xmark.circle.fill").font(.caption2)
                 }
@@ -1037,6 +1090,22 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+            } else if mageFlowStore.isRunning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    if let job = mageFlowRunner.activeJob, job.seeds.count > 1 {
+                        let done = job.completedSeedsInBatch
+                        let total = job.seeds.count
+                        Text("\(done)/\(total) images")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    } else {
+                        let remaining = mageFlowStore.pendingJobs.count + 1
+                        Text("\(remaining) left")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } else if qwenStore.isRunning {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -1048,6 +1117,22 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         let remaining = qwenStore.pendingJobs.count + 1
+                        Text("\(remaining) left")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else if fiboStore.isRunning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    if let job = fiboRunner.activeJob, job.seeds.count > 1 {
+                        let done = job.completedSeedsInBatch
+                        let total = job.seeds.count
+                        Text("\(done)/\(total) images")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    } else {
+                        let remaining = fiboStore.pendingJobs.count + 1
                         Text("\(remaining) left")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -1197,6 +1282,11 @@ struct ContentView: View {
         qwenParams.apply(metadata: meta, newSeed: newSeed)
     }
 
+    private func applyFibo(_ meta: FiboMetadata, newSeed: Bool) {
+        params.model = meta.resolvedVariant
+        fiboParams.apply(metadata: meta, newSeed: newSeed)
+    }
+
     /// Loads the image's bounding boxes (and dimensions) into the live Ideogram
     /// form and opens the box-overlay editor over the image. Prompt fields, seed,
     /// and preset are left untouched so the user can adjust boxes in isolation.
@@ -1253,6 +1343,8 @@ struct ContentView: View {
             previewState = .activeMageFlowJob(j)
         } else if let j = qwenRunner.activeJob {
             previewState = .activeQwenJob(j)
+        } else if let j = fiboRunner.activeJob {
+            previewState = .activeFiboJob(j)
         } else if let j = seedVR2Runner.activeJob {
             previewState = .activeSeedVR2Job(j)
         } else {
@@ -1417,6 +1509,8 @@ struct ContentView: View {
             generateMageFlow(count: count)
         case .qwen:
             generateQwen(count: count)
+        case .fibo:
+            generateFibo(count: count)
         case .flux:
             guard !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty,
                   !params.isEditMode || !params.editImagePaths.isEmpty else { return }
@@ -1525,6 +1619,36 @@ struct ContentView: View {
         if wasIdle, let firstJob = jobs.first {
             selectedGalleryItem = nil
             previewState = .activeQwenJob(firstJob)
+        }
+    }
+
+    /// Enqueues FIBO jobs for one Generate press. Wildcards fan out like the
+    /// Z-Image path; a batch count overrides.
+    private func generateFibo(count: Int) {
+        guard fiboParams.isReadyToGenerate(settings: settings) else { return }
+        settings.lastModel = fiboParams.variant // remember variant across sessions
+        settings.lastFibo = fiboParams.snapshot() // remember the form across launches
+        settings.recordPromptUse(fiboParams.prompt)
+        let wasIdle = !isAnyStoreRunning
+        let variants = min(WildcardExpander.variantCount(fiboParams.prompt), 10)
+        let jobs: [FiboJob]
+        if variants > 1 {
+            let jobCount = count > 1 ? count : variants
+            let positives = WildcardExpander.expandVariants(fiboParams.prompt, count: jobCount)
+            let negatives = WildcardExpander.expandVariants(fiboParams.negativePrompt, count: jobCount)
+            jobs = (0 ..< jobCount).map {
+                fiboParams.makeJob(count: 1, resolvedPrompt: (positives[$0], negatives[$0]))
+            }
+        } else {
+            jobs = [fiboParams.makeJob(count: count)]
+        }
+        for job in jobs {
+            fiboStore.add(job)
+        }
+        fiboRunner.runNext(in: fiboStore, settings: settings, coordinator: coordinator, timing: timing)
+        if wasIdle, let firstJob = jobs.first {
+            selectedGalleryItem = nil
+            previewState = .activeFiboJob(firstJob)
         }
     }
 
@@ -1670,6 +1794,9 @@ struct ContentView: View {
         } else if !qwenStore.pendingJobs.isEmpty {
             driverController.eject(reason: "model_switch")
             qwenRunner.runNext(in: qwenStore, settings: settings, coordinator: coordinator, timing: timing)
+        } else if !fiboStore.pendingJobs.isEmpty {
+            driverController.eject(reason: "model_switch")
+            fiboRunner.runNext(in: fiboStore, settings: settings, coordinator: coordinator, timing: timing)
         } else if !seedVR2Store.pendingJobs.isEmpty {
             // Free any warm generative model before the upscale — SeedVR2 loads its own
             // weights in a fresh CLI process, and holding both risks OOM.

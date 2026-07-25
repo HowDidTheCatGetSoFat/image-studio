@@ -23,6 +23,7 @@ struct ParamsPanelView: View {
     @Bindable var zimageParams: ZImageParamsPanelState
     @Bindable var mageFlowParams: MageFlowParamsPanelState
     @Bindable var qwenParams: QwenParamsPanelState
+    @Bindable var fiboParams: FiboParamsPanelState
     @Environment(AppSettings.self) private var settings
     @Environment(GalleryStore.self) private var gallery
     @Environment(TimingStore.self) private var timing
@@ -67,6 +68,8 @@ struct ParamsPanelView: View {
                     MageFlowParamsPanelView(params: mageFlowParams)
                 case .qwen:
                     QwenParamsPanelView(params: qwenParams)
+                case .fibo:
+                    FiboParamsPanelView(params: fiboParams)
                 case .seedvr2:
                     EmptyView() // upscaler has no params panel — driven by the Upscale sheet
                 }

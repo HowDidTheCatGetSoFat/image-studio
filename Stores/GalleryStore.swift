@@ -19,6 +19,7 @@ struct GalleryItem: Identifiable, Equatable {
     var zimageMetadata: ZImageMetadata?
     var mageFlowMetadata: MageFlowMetadata?
     var qwenMetadata: QwenMetadata?
+    var fiboMetadata: FiboMetadata?
     var seedVR2Metadata: SeedVR2Metadata?
     /// Lightroom-style cull verdict, persisted as an xattr on the file (see ``GalleryCulling``).
     var flag: PickFlag?
@@ -46,6 +47,7 @@ struct GalleryItem: Identifiable, Equatable {
         if name.hasPrefix("zimage") { return .zimage }
         if name.hasPrefix("mageflow") { return .mageFlow }
         if name.hasPrefix("qwen") { return .qwen }
+        if name.hasPrefix("fibo") { return .fibo }
         if name.hasPrefix("seedvr2") {
             // Prefer the embedded source metadata (definitive, and correct even for a
             // chained upscale whose source filename is itself "seedvr2_…").
@@ -54,6 +56,7 @@ struct GalleryItem: Identifiable, Equatable {
             if seedVR2Metadata?.sourceZImage != nil { return .zimage }
             if seedVR2Metadata?.sourceMageFlow != nil { return .mageFlow }
             if seedVR2Metadata?.sourceQwen != nil { return .qwen }
+            if seedVR2Metadata?.sourceFibo != nil { return .fibo }
             if seedVR2Metadata?.sourceFlux != nil { return .flux }
             // Pre-inheritance sidecar: fall back to the source filename prefix.
             let src = ((seedVR2Metadata?.sourcePath ?? "") as NSString).lastPathComponent.lowercased()
@@ -62,6 +65,7 @@ struct GalleryItem: Identifiable, Equatable {
             if src.hasPrefix("zimage") { return .zimage }
             if src.hasPrefix("mageflow") { return .mageFlow }
             if src.hasPrefix("qwen") { return .qwen }
+            if src.hasPrefix("fibo") { return .fibo }
             return .flux
         }
         return .flux
@@ -396,6 +400,7 @@ nonisolated private func scanDirectory(
         let zimageMeta: ZImageMetadata?
         let mageFlowMeta: MageFlowMetadata?
         let qwenMeta: QwenMetadata?
+        let fiboMeta: FiboMetadata?
         let seedVR2Meta: SeedVR2Metadata?
         let priorHasMetadata = prior?.metadata != nil
             || prior?.ideogram4Metadata != nil
@@ -403,6 +408,7 @@ nonisolated private func scanDirectory(
             || prior?.zimageMetadata != nil
             || prior?.mageFlowMetadata != nil
             || prior?.qwenMetadata != nil
+            || prior?.fiboMetadata != nil
             || prior?.seedVR2Metadata != nil
         if let prior, prior.modifiedAt == modDate, priorHasMetadata {
             // Unchanged file already carrying sidecar metadata: skip the JSON re-read.
@@ -413,6 +419,7 @@ nonisolated private func scanDirectory(
             zimageMeta = prior.zimageMetadata
             mageFlowMeta = prior.mageFlowMetadata
             qwenMeta = prior.qwenMetadata
+            fiboMeta = prior.fiboMetadata
             seedVR2Meta = prior.seedVR2Metadata
         } else {
             // New or changed file — or one whose sidecar hadn't landed yet when last
@@ -425,16 +432,18 @@ nonisolated private func scanDirectory(
             let name = url.lastPathComponent.lowercased()
             let isQwenFile = name.hasPrefix("qwen")
             qwenMeta = isQwenFile ? MetadataSidecar.readQwen(for: url.path) : nil
+            let isFiboFile = name.hasPrefix("fibo")
+            fiboMeta = qwenMeta == nil && isFiboFile ? MetadataSidecar.readFibo(for: url.path) : nil
             let isMageFlowFile = name.hasPrefix("mageflow")
-            mageFlowMeta = qwenMeta == nil && isMageFlowFile ? MetadataSidecar.readMageFlow(for: url.path) : nil
+            mageFlowMeta = qwenMeta == nil && fiboMeta == nil && isMageFlowFile ? MetadataSidecar.readMageFlow(for: url.path) : nil
             let isZImageFile = name.hasPrefix("zimage")
-            zimageMeta = qwenMeta == nil && mageFlowMeta == nil && isZImageFile ? MetadataSidecar.readZImage(for: url.path) : nil
-            fluxMeta = qwenMeta == nil && mageFlowMeta == nil && zimageMeta == nil ? MetadataSidecar.read(for: url.path) : nil
-            ideogramMeta = fluxMeta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil
+            zimageMeta = qwenMeta == nil && fiboMeta == nil && mageFlowMeta == nil && isZImageFile ? MetadataSidecar.readZImage(for: url.path) : nil
+            fluxMeta = qwenMeta == nil && fiboMeta == nil && mageFlowMeta == nil && zimageMeta == nil ? MetadataSidecar.read(for: url.path) : nil
+            ideogramMeta = fluxMeta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil && fiboMeta == nil
                 ? MetadataSidecar.readIdeogram4(for: url.path) : nil
-            krea2Meta = fluxMeta == nil && ideogramMeta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil
+            krea2Meta = fluxMeta == nil && ideogramMeta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil && fiboMeta == nil
                 ? MetadataSidecar.readKrea2(for: url.path) : nil
-            seedVR2Meta = fluxMeta == nil && ideogramMeta == nil && krea2Meta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil
+            seedVR2Meta = fluxMeta == nil && ideogramMeta == nil && krea2Meta == nil && zimageMeta == nil && mageFlowMeta == nil && qwenMeta == nil && fiboMeta == nil
                 ? MetadataSidecar.readSeedVR2(for: url.path) : nil
         }
         // Flags/ratings live in xattrs and never change the file's mtime, so the
@@ -450,6 +459,7 @@ nonisolated private func scanDirectory(
             zimageMetadata: zimageMeta,
             mageFlowMetadata: mageFlowMeta,
             qwenMetadata: qwenMeta,
+            fiboMetadata: fiboMeta,
             seedVR2Metadata: seedVR2Meta,
             flag: GalleryCulling.readFlag(path: url.path),
             rating: GalleryCulling.readRating(path: url.path)

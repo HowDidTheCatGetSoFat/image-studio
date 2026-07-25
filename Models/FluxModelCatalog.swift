@@ -19,6 +19,11 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// `mflux-generate-qwen` / `mflux-generate-qwen-edit` (mflux-cv today).
     case qwenImage = "qwen-image"
     case qwenImageEdit = "qwen-image-edit"
+    /// FIBO (Bria) — JSON-native txt2img. `fibo` base (CFG, ~50 steps) and
+    /// `fibo-lite` distilled (guidance 1.0, few-step). Gated HF repos. Share the
+    /// ``.fibo`` ``ModelFamily``; carried on ``FiboJob``.
+    case fibo
+    case fiboLite = "fibo-lite"
     case custom
 
     /// Flux.2 variants only — used for base-model pickers and LoRA sections.
@@ -32,6 +37,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             .ideogram4, .krea2, .zimageTurbo, .zimage,
             .mageFlowTurbo, .mageFlow, .mageFlowBase,
             .qwenImage, .qwenImageEdit,
+            .fibo, .fiboLite,
         ]
     }
 
@@ -114,8 +120,19 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         self == .qwenImageEdit
     }
 
+    /// Both FIBO variants (base + distilled Lite). They share the ``.fibo``
+    /// ``ModelFamily`` and one generation pipeline.
+    var isFibo: Bool {
+        self == .fibo || self == .fiboLite
+    }
+
+    /// The distilled/guidance-free FIBO Lite specifically.
+    var isFiboLite: Bool {
+        self == .fiboLite
+    }
+
     var isFlux: Bool {
-        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && !isQwen && self != .custom
+        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && !isQwen && !isFibo && self != .custom
     }
 
     var displayName: String {
@@ -133,12 +150,15 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowBase: "Mage Flow Base"
         case .qwenImage: "Qwen-Image"
         case .qwenImageEdit: "Qwen-Image Edit"
+        case .fibo: "FIBO"
+        case .fiboLite: "FIBO Lite"
         case .custom: "Custom Model"
         }
     }
 
     var isDistilled: Bool {
         self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo || self == .mageFlowTurbo
+            || self == .fiboLite
     }
 
     var defaultSteps: Int {
@@ -151,6 +171,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlow: 20 // RL-enhanced default
         case .mageFlowBase: 30 // base default
         case .qwenImage, .qwenImageEdit: 20 // Qwen-Image reference default
+        case .fibo: 50 // base FIBO typical
+        case .fiboLite: 8 // distilled few-step
         default: isDistilled ? 4 : 50
         }
     }
@@ -165,12 +187,15 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlow, .mageFlowBase: 5.0 // classifier-free guidance
         case .qwenImage: 3.5 // GUIDANCE_SCALE
         case .qwenImageEdit: 2.5 // GUIDANCE_SCALE_KONTEXT
+        case .fibo: 5.0 // base FIBO typical
+        case .fiboLite: 1.0 // distilled, no CFG
         default: isDistilled ? 1.0 : 3.5
         }
     }
 
     var supportsNegativePrompt: Bool {
         self == .custom || self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
+            || self == .fibo
     }
 
     /// Soft cap (in estimated tokens) for the prompt field, or `nil` to hide the
@@ -184,6 +209,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
         case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
+        case .fibo, .fiboLite: nil // JSON prompt / SmolLM3 encoder
         case .ideogram4, .custom: nil
         }
     }
@@ -197,6 +223,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .zimageTurbo, .zimage: 20.0 // 6.15B DiT + Qwen3-4B encoder + VAE, bf16
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: 17.5 // ~17.5 GB bf16
         case .qwenImage, .qwenImageEdit: 58.0 // 20B DiT + Qwen2.5-VL 7B encoder + VAE, bf16
+        case .fibo, .fiboLite: 24.0 // ~24 GB bf16 (DiT + SmolLM3 encoder + VAE)
         case .custom: 0
         }
     }
@@ -215,6 +242,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
         case .qwenImage: "Qwen/Qwen-Image-2512"
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
+        case .fibo: "briaai/FIBO"
+        case .fiboLite: "briaai/Fibo-lite"
         default: rawValue
         }
     }
@@ -240,6 +269,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
         case .qwenImage: "Qwen/Qwen-Image-2512"
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
+        case .fibo: "briaai/FIBO"
+        case .fiboLite: "briaai/Fibo-lite"
         case .custom: nil
         }
     }
@@ -260,6 +291,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowBase: "mage-flow-base"
         case .qwenImage: "qwen-image-2512"
         case .qwenImageEdit: "qwen-image-edit-2511"
+        case .fibo: "briaai--fibo"
+        case .fiboLite: "fibo-lite"
         case .custom: ""
         }
     }
@@ -270,11 +303,20 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         let hubDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: hubDir.path) else { return false }
-        // Match the specific bf16CacheKey first: a bare rawValue is a substring of a
-        // sibling's cache dir (qwen-image ⊂ qwen-image-edit-2511, z-image ⊂
-        // z-image-turbo, mage-flow ⊂ mage-flow-turbo), which would false-positive.
-        let match = (!bf16CacheKey.isEmpty ? entries.first { $0.lowercased().contains(bf16CacheKey) } : nil)
-            ?? entries.first { $0.lowercased().contains(rawValue.lowercased()) }
+        // Match the EXACT bf16 hub dir derived from the repo id: a base repo name is
+        // a prefix of its sibling's cache dir (z-image ⊂ z-image-turbo, briaai/FIBO ⊂
+        // Fibo-lite, qwen-image ⊂ qwen-image-edit-2511), so a substring match
+        // false-positives on the sibling. Fall back to the substring key only when
+        // there's no bf16 repo id (e.g. Ideogram).
+        let match: String?
+        if let repo = bf16HFRepoID {
+            let cacheName = "models--" + repo.replacingOccurrences(of: "/", with: "--")
+            match = entries.first { $0.caseInsensitiveCompare(cacheName) == .orderedSame }
+        } else if !bf16CacheKey.isEmpty {
+            match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+        } else {
+            match = entries.first { $0.lowercased().contains(rawValue.lowercased()) }
+        }
         guard let match else { return false }
         return Self.isCompleteHFCache(at: hubDir.appendingPathComponent(match))
     }
@@ -353,6 +395,14 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             default: return 58
             }
         }
+        // FIBO quantizes the transformer; the SmolLM3 encoder + VAE stay BF16.
+        if isFibo {
+            switch quantize {
+            case 4: return 10
+            case 8: return 15
+            default: return 24
+            }
+        }
         let factor: Double = quantize == 4 ? 0.25 : quantize == 8 ? 0.5 : 1.0
         return approximateBF16SizeGB * factor
     }
@@ -380,6 +430,10 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// Returns the HF hub cache directory URL for the given quantize level, only if fully downloaded.
     func onDiskURL(quantize: Int) -> URL? {
         guard self != .custom else { return nil }
+        // FIBO quantizes IN MEMORY from the bf16 repo (no pre-quantized repo, no
+        // mflux-save dir), so a quantized level is on disk exactly when bf16 is —
+        // resolve any quantize>0 to the bf16 hub dir.
+        if isFibo, quantize > 0 { return onDiskURL(quantize: 0) }
         let hubDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: hubDir.path) else { return nil }
@@ -400,8 +454,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             let key = rawValue.lowercased()
             match = entries.first { $0.lowercased().contains(key) && $0.contains("4bit") }
         default:
-            guard !bf16CacheKey.isEmpty else { return nil }
-            match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+            // Match the EXACT bf16 hub dir derived from the repo id, not a substring:
+            // a base repo name is a prefix of its sibling's cache dir (briaai/FIBO ⊂
+            // models--briaai--Fibo-lite, Tongyi-MAI/Z-Image ⊂ …--Z-Image-Turbo), so a
+            // `contains(bf16CacheKey)` match false-positives on the sibling.
+            if let repo = bf16HFRepoID {
+                let cacheName = "models--" + repo.replacingOccurrences(of: "/", with: "--")
+                match = entries.first { $0.caseInsensitiveCompare(cacheName) == .orderedSame }
+            } else if !bf16CacheKey.isEmpty {
+                match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+            } else {
+                return nil
+            }
         }
         guard let match else { return nil }
         let url = hubDir.appendingPathComponent(match)

@@ -164,6 +164,22 @@ struct ModelDefaultsView: View {
                 .padding(.vertical, 2)
                 .tag(Selection.model(.qwenImageEdit))
             }
+            Section("FIBO") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("FIBO").font(.callout)
+                    Text("JSON-native · \(FluxModelVariant.fibo.defaultSteps) steps · BF16/Q8/Q4 · ~24 GB · gated")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.fibo))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("FIBO Lite").font(.callout)
+                    Text("distilled · \(FluxModelVariant.fiboLite.defaultSteps) steps · BF16/Q8/Q4 · ~24 GB · gated")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.fiboLite))
+            }
             Section("Upscale") {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SeedVR2").font(.callout)
@@ -198,6 +214,8 @@ struct ModelDefaultsView: View {
                         mageFlowFormContent(model: selectedModel)
                     } else if selectedModel.isQwen {
                         qwenFormContent(model: selectedModel)
+                    } else if selectedModel.isFibo {
+                        fiboFormContent(model: selectedModel)
                     } else {
                         formContent(model: selectedModel, defaults: settings.defaults(for: selectedModel))
                     }

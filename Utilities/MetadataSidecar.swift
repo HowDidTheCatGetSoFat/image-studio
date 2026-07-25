@@ -282,6 +282,55 @@ nonisolated struct QwenMetadata: Codable {
     }
 }
 
+// MARK: - FIBO metadata
+
+nonisolated struct FiboMetadata: Codable {
+    @MainActor static func from(job: FiboJob) -> Self {
+        Self(
+            modelVariant: job.modelVariant,
+            prompt: job.prompt,
+            // FIBO Lite runs guidance-free — the runner drops its negative prompt, so
+            // don't record one the CLI never received.
+            negativePrompt: (job.isLite || job.negativePrompt.isEmpty) ? nil : job.negativePrompt,
+            seed: job.resolvedSeed ?? job.seed,
+            steps: job.steps,
+            guidance: job.guidance,
+            width: job.width,
+            height: job.height,
+            quantize: job.quantize,
+            imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
+            imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            board: job.board.isEmpty ? nil : job.board,
+            generatedAt: job.completedAt ?? Date(),
+            startedAt: job.startedAt,
+            log: job.log.isEmpty ? nil : job.log
+        )
+    }
+
+    /// Which FIBO variant produced the image. Optional so pre-field sidecars
+    /// decode; defaults to base FIBO on read.
+    var modelVariant: FluxModelVariant?
+    var prompt: String
+    var negativePrompt: String?
+    var seed: Int
+    var steps: Int
+    var guidance: Double
+    var width: Int
+    var height: Int
+    var quantize: Int
+    var imagePath: String?
+    var imageStrength: Double?
+    var board: String?
+    var generatedAt: Date
+    var startedAt: Date?
+    var log: String?
+
+    /// Resolved variant, defaulting to base FIBO for pre-field sidecars.
+    var resolvedVariant: FluxModelVariant {
+        modelVariant ?? .fibo
+    }
+}
+
 // MARK: - SeedVR2 metadata
 
 /// The pre-upscale generation metadata resolved from a source image's sidecar.
@@ -293,6 +342,7 @@ nonisolated struct SeedVR2Source {
     var zimage: ZImageMetadata?
     var mageFlow: MageFlowMetadata?
     var qwen: QwenMetadata?
+    var fibo: FiboMetadata?
 }
 
 /// Source-forward display fields for a SeedVR2 upscale, derived from the source
@@ -350,6 +400,36 @@ nonisolated struct SeedVR2DisplayFields {
             seed = s.seed
             width = s.width
             height = s.height
+        } else if let s = source.mageFlow {
+            prompt = s.prompt
+            negativePrompt = s.negativePrompt ?? ""
+            sourceModel = s.resolvedVariant.displayName
+            steps = s.steps
+            guidance = s.guidance
+            loras = []
+            seed = s.seed
+            width = s.width
+            height = s.height
+        } else if let s = source.qwen {
+            prompt = s.prompt
+            negativePrompt = s.negativePrompt ?? ""
+            sourceModel = s.resolvedVariant.displayName
+            steps = s.steps
+            guidance = s.guidance
+            loras = s.loras ?? []
+            seed = s.seed
+            width = s.width
+            height = s.height
+        } else if let s = source.fibo {
+            prompt = s.prompt
+            negativePrompt = s.negativePrompt ?? ""
+            sourceModel = s.resolvedVariant.displayName
+            steps = s.steps
+            guidance = s.guidance
+            loras = []
+            seed = s.seed
+            width = s.width
+            height = s.height
         } else {
             return nil
         }
@@ -377,7 +457,8 @@ nonisolated struct SeedVR2Metadata: Codable {
             sourceKrea2: source.krea2,
             sourceZImage: source.zimage,
             sourceMageFlow: source.mageFlow,
-            sourceQwen: source.qwen
+            sourceQwen: source.qwen,
+            sourceFibo: source.fibo
         )
     }
 
@@ -397,6 +478,9 @@ nonisolated struct SeedVR2Metadata: Codable {
         // one mis-decodes as flux/krea2 and files under the wrong family.
         if name.hasPrefix("qwen"), let qwen = MetadataSidecar.readQwen(for: sourcePath) {
             return SeedVR2Source(qwen: qwen)
+        }
+        if name.hasPrefix("fibo"), let fibo = MetadataSidecar.readFibo(for: sourcePath) {
+            return SeedVR2Source(fibo: fibo)
         }
         if name.hasPrefix("mageflow"), let mageFlow = MetadataSidecar.readMageFlow(for: sourcePath) {
             return SeedVR2Source(mageFlow: mageFlow)
@@ -426,7 +510,8 @@ nonisolated struct SeedVR2Metadata: Codable {
                 krea2: priorUpscale.sourceKrea2,
                 zimage: priorUpscale.sourceZImage,
                 mageFlow: priorUpscale.sourceMageFlow,
-                qwen: priorUpscale.sourceQwen
+                qwen: priorUpscale.sourceQwen,
+                fibo: priorUpscale.sourceFibo
             )
         }
         return SeedVR2Source()
@@ -454,6 +539,7 @@ nonisolated struct SeedVR2Metadata: Codable {
     var sourceZImage: ZImageMetadata?
     var sourceMageFlow: MageFlowMetadata?
     var sourceQwen: QwenMetadata?
+    var sourceFibo: FiboMetadata?
 }
 
 enum MetadataSidecar {
@@ -503,6 +589,15 @@ enum MetadataSidecar {
     }
 
     static func writeQwen(_ metadata: QwenMetadata, for imagePath: String) {
+        let url = sidecarURL(for: imagePath)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(metadata) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func writeFibo(_ metadata: FiboMetadata, for imagePath: String) {
         let url = sidecarURL(for: imagePath)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -566,6 +661,14 @@ enum MetadataSidecar {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(QwenMetadata.self, from: data)
+    }
+
+    nonisolated static func readFibo(for imagePath: String) -> FiboMetadata? {
+        let url = sidecarURL(for: imagePath)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(FiboMetadata.self, from: data)
     }
 
     nonisolated static func readSeedVR2(for imagePath: String) -> SeedVR2Metadata? {

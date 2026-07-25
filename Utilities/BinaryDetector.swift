@@ -70,6 +70,14 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-qwen-edit")
     }
 
+    /// Returns the full path to mflux-generate-fibo (JSON-native txt2img). Present
+    /// only in mflux-cv today; absent on upstream mflux (like Mage Flow / Qwen).
+    static func mfluxGenerateFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-fibo") }
+        let path = "\(dir)/mflux-generate-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-fibo")
+    }
+
     /// Returns the full path to mflux-generate-krea2 given a binary directory.
     static func mfluxGenerateKrea2(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-krea2") }

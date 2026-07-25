@@ -251,6 +251,43 @@ struct ImageMetadataInfo {
         }
     }
 
+    init(fiboJob job: FiboJob) {
+        prompt = job.prompt
+        negativePrompt = job.isLite ? "" : job.negativePrompt
+        modelName = job.modelVariant.displayName
+        seed = job.resolvedSeed ?? job.seed
+        width = job.width
+        height = job.height
+        steps = job.steps
+        guidance = job.guidance
+        loras = []
+        filePath = job.outputPath
+        log = job.log.isEmpty ? nil : job.log
+        if job.seeds.isEmpty, let started = job.startedAt, let ended = job.completedAt {
+            let secs = Int(ended.timeIntervalSince(started))
+            generationTime = "\(secs / 60)m \(secs % 60)s"
+        }
+    }
+
+    init?(fiboItem: GalleryItem) {
+        guard let meta = fiboItem.fiboMetadata else { return nil }
+        prompt = meta.prompt
+        negativePrompt = meta.negativePrompt ?? ""
+        modelName = meta.resolvedVariant.displayName
+        seed = meta.seed
+        width = meta.width
+        height = meta.height
+        steps = meta.steps
+        guidance = meta.guidance
+        loras = []
+        filePath = fiboItem.path
+        log = meta.log
+        if let started = meta.startedAt {
+            let secs = Int(meta.generatedAt.timeIntervalSince(started))
+            generationTime = "\(secs / 60)m \(secs % 60)s"
+        }
+    }
+
     init?(seedVR2Item: GalleryItem) {
         guard let meta = seedVR2Item.seedVR2Metadata else { return nil }
         let modelLabel = meta.model == "seedvr2-7b" ? "SeedVR2 7B" : "SeedVR2 3B"
@@ -262,7 +299,9 @@ struct ImageMetadataInfo {
         // Source-forward: surface the original prompt/loras/recipe (it's the same
         // image, just larger) with the upscale noted in the model line.
         let source = SeedVR2Source(
-            flux: meta.sourceFlux, ideogram4: meta.sourceIdeogram4, krea2: meta.sourceKrea2
+            flux: meta.sourceFlux, ideogram4: meta.sourceIdeogram4, krea2: meta.sourceKrea2,
+            zimage: meta.sourceZImage, mageFlow: meta.sourceMageFlow,
+            qwen: meta.sourceQwen, fibo: meta.sourceFibo
         )
         if let src = SeedVR2DisplayFields(source: source) {
             prompt = src.prompt
