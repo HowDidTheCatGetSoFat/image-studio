@@ -101,7 +101,7 @@ final class IdeogramCaptionGenerator {
         if settings.llmBackend == .remote {
             rawOutput = try await OpenAIChatClient.chat(OpenAIChatCall(
                 system: config.system, examples: examples, finalUser: finalUser,
-                model: settings.openAIModel, maxTokens: 8192, temp: settings.openAITemperature,
+                model: settings.openAIModel, maxTokens: 16384, temp: settings.openAITemperature,
                 topP: settings.openAITopP, topK: settings.openAITopK, jsonMode: true,
                 baseURL: settings.openAIBaseURL, apiKey: settings.openAIAPIKey
             ))
@@ -119,7 +119,7 @@ final class IdeogramCaptionGenerator {
             let exitCode: Int32
             do {
                 (rawOutput, exitCode) = try await GemmaChatRunner.run(
-                    modelPath: modelPath, prompt: fullPrompt, maxTokens: 8192, temp: 0.3,
+                    modelPath: modelPath, prompt: fullPrompt, maxTokens: 16384, temp: 0.3,
                     environment: settings.buildEnvironment()
                 )
             } catch GemmaChatRunnerError.uvNotFound {
@@ -183,14 +183,20 @@ final class IdeogramCaptionGenerator {
             cleaned.removeSubrange(fenceEnd.lowerBound ..< fenceEnd.upperBound)
         }
 
-        // Walk the text to find the outermost { } block, tracking string contents so
-        // braces inside JSON string values don't corrupt the depth counter.
+        // Walk the text to find the outermost { } block, tracking a stack of open
+        // brackets so braces inside JSON string values don't corrupt it, and
+        // recording the last position where a nested value closed cleanly. If the
+        // model output is truncated mid-JSON (it ran out of tokens before closing),
+        // repair it by dropping the incomplete tail and closing the open containers,
+        // so the complete elements still decode instead of failing outright.
         guard let start = cleaned.firstIndex(of: "{") else { return nil }
-        var depth = 0
+        var stack: [Character] = []
         var end: String.Index?
         var current = start
         var inString = false
         var escaped = false
+        var lastSafeEnd: String.Index?
+        var lastSafeStack: [Character] = []
         while current < cleaned.endIndex {
             let ch = cleaned[current]
             if escaped {
@@ -200,17 +206,33 @@ final class IdeogramCaptionGenerator {
             } else {
                 switch ch {
                 case "\"": inString = true
-                case "{": depth += 1
-                case "}":
-                    depth -= 1
-                    if depth == 0 { end = current }
+                case "{", "[": stack.append(ch)
+                case "}", "]":
+                    if !stack.isEmpty { stack.removeLast() }
+                    if stack.isEmpty {
+                        end = current
+                    } else {
+                        // A nested value just closed — a safe boundary to truncate at.
+                        lastSafeEnd = current
+                        lastSafeStack = stack
+                    }
                 default: break
                 }
             }
+            if end != nil { break }
             current = cleaned.index(after: current)
         }
-        guard let endIdx = end else { return nil }
-        return sanitizeJSON(String(cleaned[start ... endIdx]))
+        if let endIdx = end {
+            return sanitizeJSON(String(cleaned[start ... endIdx]))
+        }
+        // Truncated: rebuild from the last cleanly-closed nested value and close the
+        // still-open containers (e.g. drop a half-written last element, then `]}`).
+        guard let safeIdx = lastSafeEnd else { return nil }
+        var repaired = String(cleaned[start ... safeIdx])
+        for open in lastSafeStack.reversed() {
+            repaired.append(open == "{" ? "}" : "]")
+        }
+        return sanitizeJSON(repaired)
     }
 
     /// Fixes common model-output JSON defects before decoding.

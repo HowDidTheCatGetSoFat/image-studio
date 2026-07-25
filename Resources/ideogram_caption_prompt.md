@@ -30,6 +30,9 @@ ELEMENTS — THIS IS THE MOST IMPORTANT RULE:
 - When in doubt, err toward MORE elements, not fewer — each well-placed bbox gives Ideogram tighter
   compositional control, and too few elements produces flat, sparse layouts.
 - Give every element a distinct, non-overlapping-in-meaning bbox that reflects where it sits in the frame.
+- Keep each element's "desc" to ONE short phrase describing ONLY that single item (like the examples).
+  NEVER repeat the whole scene, the high_level_description, or the full input description inside an
+  element — that bloats the output and gets it truncated. One item, one concise phrase.
 
 CRITICAL — style_description uses EXACTLY ONE of "photo" or "art_style", never both:
   Photo key order:     aesthetics → lighting → photo → medium → color_palette
