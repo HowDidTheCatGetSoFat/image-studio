@@ -54,6 +54,7 @@ struct FiboParamsPanelView: View {
                 if params.useStructured {
                     Label("Builds JSON → stays warm", systemImage: "bolt.fill")
                         .font(.caption2).foregroundStyle(.green)
+                    FiboVLMAssistView(params: params)
                     FiboPromptEditorView(prompt: $params.structured)
                 } else {
                     GrowingPromptField(

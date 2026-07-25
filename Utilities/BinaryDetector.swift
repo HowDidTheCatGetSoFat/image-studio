@@ -78,6 +78,30 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-fibo")
     }
 
+    /// Returns the full path to mflux-inspire-fibo (image → FIBO JSON via the
+    /// FIBO-VLM). Present only in mflux-cv today; absent on upstream mflux.
+    static func mfluxInspireFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-inspire-fibo") }
+        let path = "\(dir)/mflux-inspire-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-inspire-fibo")
+    }
+
+    /// Returns the full path to mflux-refine-fibo (JSON + instructions → refined
+    /// FIBO JSON via the FIBO-VLM). Present only in mflux-cv today.
+    static func mfluxRefineFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-refine-fibo") }
+        let path = "\(dir)/mflux-refine-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-refine-fibo")
+    }
+
+    /// Returns the full path to mflux-generate-fibo-edit (Bria FIBO Edit, image
+    /// editing with an optional RMBG matte). Present only in mflux-cv today.
+    static func mfluxGenerateFiboEdit(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-fibo-edit") }
+        let path = "\(dir)/mflux-generate-fibo-edit"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-fibo-edit")
+    }
+
     /// Returns the full path to mflux-generate-krea2 given a binary directory.
     static func mfluxGenerateKrea2(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-krea2") }
