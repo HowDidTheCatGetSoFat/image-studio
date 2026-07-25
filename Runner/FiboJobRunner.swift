@@ -84,10 +84,51 @@ enum FiboRunnerSpec: JobRunnerSpec {
         return (job.modelVariant.mfluxModelID, job.quantize)
     }
 
-    /// CLI-only: a plain-text prompt needs the CLI's VLM structuring pass, so FIBO
-    /// never rides the warm driver.
-    static func driverRequest(job _: FiboJob, ctx _: JobRunContext, settings _: AppSettings) -> DriverGenerateRequest? {
-        nil
+    /// True when the prompt already parses as a JSON object. Only then can FIBO ride
+    /// the warm driver — a plain-text prompt needs the CLI's FIBO-VLM to structure it
+    /// (the warm model's encoder would `json.loads`-crash on plain text).
+    private static func isJSONPrompt(_ prompt: String) -> Bool {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"), let data = trimmed.data(using: .utf8) else { return false }
+        return (try? JSONSerialization.jsonObject(with: data)) != nil
+    }
+
+    /// Warm driver for JSON prompts; nil (CLI + VLM) for plain text. Keeping FIBO
+    /// resident avoids re-loading + re-quantizing the ~24 GB model on every run.
+    static func driverRequest(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        guard isJSONPrompt(job.prompt) else { return nil }
+        let (model, quantizeArg) = resolveModel(job: job, settings: settings)
+        let outputs: [DriverOutput] = job.seeds.isEmpty
+            ? [DriverOutput(seed: ctx.seed, path: ctx.outputFile)]
+            : RunnerSupport.expandedPaths(from: ctx.outputFile, seeds: job.seeds)
+            .map { DriverOutput(seed: $0.seed, path: $0.path) }
+
+        return DriverGenerateRequest(
+            id: job.id.uuidString,
+            family: "fibo",
+            fingerprint: "fibo|\(job.modelVariant.rawValue)|\(model)|q\(quantizeArg ?? 0)",
+            model: model,
+            quantize: quantizeArg,
+            loraPaths: [],
+            loraScales: [],
+            prompt: job.prompt,
+            negativePrompt: negativePromptArg(for: job),
+            width: job.width,
+            height: job.height,
+            steps: job.steps,
+            guidance: job.guidance,
+            imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
+            imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            preset: nil,
+            strictCaptionValidation: nil,
+            cfgEnd: nil,
+            outputs: outputs,
+            stepwiseDir: ctx.stepwiseDir.path,
+            tePolicy: WarmTextEncoderPolicy.keep.rawValue,
+            cacheLimitGb: settings.mlxCacheLimitGB,
+            modelVariantRaw: job.modelVariant.rawValue,
+            modelLabel: job.modelVariant.displayName
+        )
     }
 
     static func buildArgs(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> [String] {

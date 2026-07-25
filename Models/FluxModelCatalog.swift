@@ -321,6 +321,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         return Self.isCompleteHFCache(at: hubDir.appendingPathComponent(match))
     }
 
+    /// Whether generating at this quantize level will quantize the weights IN MEMORY
+    /// on load (a slower first start), versus loading an already-quantized copy from
+    /// disk (a pre-quantized repo or an mflux-saved dir). BF16 (quantize 0) never
+    /// quantizes. FIBO always quantizes in memory (its VAE doesn't survive mflux-save);
+    /// the mflux-save families quantize in memory only until their first saved dir exists.
+    func quantizesInMemory(quantize: Int, savedIn cacheDir: URL) -> Bool {
+        guard self != .custom, quantize > 0 else { return false }
+        if preQuantizedRepoID(quantize: quantize) != nil, isOnDisk(quantize: quantize) { return false }
+        if Self.hasSavedWeights(at: savedModelPath(quantize: quantize, in: cacheDir)) { return false }
+        return true
+    }
+
     /// Local path where mflux-save writes quantized weights for this model + quantize level.
     /// Stored under {MFLUX_CACHE_DIR}/saved/{rawValue}-q{quantize}/.
     func savedModelPath(quantize: Int, in cacheDir: URL) -> URL {

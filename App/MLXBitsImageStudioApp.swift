@@ -95,6 +95,9 @@ struct MLXBitsImageStudioApp: App {
         // Qwen-Image txt2img uses the warm driver; the edit variant is CLI-only
         // (QwenRunnerSpec.driverRequest returns nil for it).
         qwenRunner.driver = driver
+        // FIBO uses the warm driver for valid-JSON prompts; plain-text prompts run
+        // CLI-only (they need the VLM), gated inside FiboRunnerSpec.driverRequest.
+        fiboRunner.driver = driver
         // Fold any pre-library default-LoRA list into LibraryLora.isDefault flags.
         loraLibrary.migrateLegacyDefaults(from: settings)
     }

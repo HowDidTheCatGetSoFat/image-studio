@@ -198,15 +198,29 @@ struct ModelPickerView: View {
         default: .red
         }
         let onDisk = model.isOnDisk(quantize: quantize, savedIn: settings.effectiveMfluxCacheDir)
-        // The disk pill is a binary download-state signal — green when cached,
-        // neutral "download" otherwise. Size-based warning colors live on the RAM
-        // pill only, so a not-yet-downloaded model never looks like a warning.
-        let diskLabel = onDisk
-            ? "≈\(String(format: "%.0f", gb)) GB cached"
-            : "≈\(String(format: "%.0f", gb)) GB to download"
-        let diskColor: Color = onDisk ? .green : .secondary
-        let diskIcon = onDisk ? "internaldrive" : "arrow.down.circle"
+        let quantizesInMemory = onDisk
+            && model.quantizesInMemory(quantize: quantize, savedIn: settings.effectiveMfluxCacheDir)
         let quantName = quantize == 0 ? model.baseWeightLabel : "Q\(quantize)"
+        // The disk pill signals load state: green "cached" when an already-quantized
+        // copy loads straight off disk; yellow "in memory" when the weights are
+        // downloaded but this precision is quantized on load (slower first start);
+        // neutral "download" when not present. Size warnings live on the RAM pill only.
+        let diskLabel: String
+        let diskColor: Color
+        let diskIcon: String
+        if !onDisk {
+            diskLabel = "≈\(String(format: "%.0f", gb)) GB to download"
+            diskColor = .secondary
+            diskIcon = "arrow.down.circle"
+        } else if quantizesInMemory {
+            diskLabel = "\(quantName) in memory"
+            diskColor = .yellow
+            diskIcon = "memorychip"
+        } else {
+            diskLabel = "≈\(String(format: "%.0f", gb)) GB cached"
+            diskColor = .green
+            diskIcon = "internaldrive"
+        }
         let qualityNote = switch quantize {
         case 0: "Full precision. Highest quality, largest footprint. Best on 64 GB Macs."
         case 8: "~50% smaller than BF16 with minimal quality loss. Recommended for most users."
@@ -214,7 +228,10 @@ struct ModelPickerView: View {
         default: ""
         }
         let diskInfoTitle = "\(model.displayName) \(quantName)"
-        let diskInfoBody = "\(quantName) weights cached locally (~\(Int(gb)) GB). \(qualityNote)"
+        let diskInfoBody = quantizesInMemory
+            ? "Weights are downloaded, but \(quantName) is quantized in memory on load "
+                + "(slower first start; no quantized copy is saved to disk). \(qualityNote)"
+            : "\(quantName) weights cached locally (~\(Int(gb)) GB). \(qualityNote)"
         return VRAMEstimate(
             label: label, color: color,
             diskLabel: diskLabel, diskColor: diskColor, diskIcon: diskIcon,

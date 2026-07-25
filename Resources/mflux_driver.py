@@ -3,9 +3,10 @@
 Runs inside the mflux tool venv (interpreter discovered from the
 mflux-generate-flux2 shim's shebang) and keeps one model resident between
 jobs so back-to-back generations skip the model load. Supports the flux2,
-krea2, ideogram4, z_image, mage_flow, and qwen families (one warm model at a
-time, fingerprint-keyed). Qwen is txt2img-only here; the multi-image edit
-variant runs CLI-only.
+krea2, ideogram4, z_image, mage_flow, qwen, and fibo families (one warm model
+at a time, fingerprint-keyed). Qwen is txt2img-only here; the multi-image edit
+variant runs CLI-only. FIBO is warm only for valid-JSON prompts; a plain-text
+prompt needs the CLI's VLM to structure it, so the runner sends those CLI-only.
 
 Protocol: newline-delimited JSON. Requests on stdin (hello, generate, cancel,
 unload, ping, quit); events on the *original* stdout (ready, loading, loaded,
@@ -142,7 +143,7 @@ class WarmModel:
     def evict_text_encoder(self):
         import mlx.core as mx
 
-        if self.family in ("ideogram4", "z_image", "qwen"):
+        if self.family in ("ideogram4", "z_image", "qwen", "fibo"):
             return  # no encode wrapper / reload path wired — keep the TE resident
         if getattr(self.model, "text_encoder", None) is None:
             return
@@ -265,6 +266,15 @@ def _construct_model(req):
         # Only the txt2img checkpoint is driver-wired (the edit variant is CLI-only).
         # The app always sends a repo ID or saved-weights path as the model.
         return QwenImage(model_config=ModelConfig.qwen_image(), model_path=req["model"], **kwargs)
+    if family == "fibo":
+        from mflux.models.fibo.variants.txt2img.fibo import FIBO
+
+        # FIBO takes no LoRA. Base vs Lite from model_variant_raw. Only reachable
+        # with a valid-JSON prompt (plain text needs the CLI's VLM, so the runner
+        # sends those down the CLI path instead).
+        variant = req.get("model_variant_raw", "fibo")
+        config = ModelConfig.fibo_lite() if "lite" in variant else ModelConfig.fibo()
+        return FIBO(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     raise RuntimeError(f"unknown family: {family}")
 
 
@@ -289,6 +299,10 @@ def _latent_creator(family):
         from mflux.models.qwen.latent_creator.qwen_latent_creator import QwenLatentCreator
 
         return QwenLatentCreator
+    if family == "fibo":
+        from mflux.models.fibo.latent_creator.fibo_latent_creator import FiboLatentCreator
+
+        return FiboLatentCreator
     from mflux.models.flux2.latent_creator.flux2_latent_creator import Flux2LatentCreator
 
     return Flux2LatentCreator
@@ -377,6 +391,21 @@ def _generate_kwargs(req, seed, prompt):
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
             "scheduler": "linear",
+        }
+    if family == "fibo":
+        # FIBO txt2img: the prompt is a valid JSON object (plain text is CLI-only,
+        # since it needs the VLM). generate_image forces guidance 1.0 for Lite.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 5.0),
+            "negative_prompt": req.get("negative_prompt"),
+            "image_path": req.get("image_path"),
+            "image_strength": req.get("image_strength"),
+            "scheduler": "flow_match_euler_discrete",
         }
     # ideogram4: the preset defines steps and guidance schedule; prompt is the
     # caption JSON string (or a plain description).
