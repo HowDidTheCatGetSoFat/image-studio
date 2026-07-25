@@ -84,19 +84,11 @@ enum FiboRunnerSpec: JobRunnerSpec {
         return (job.modelVariant.mfluxModelID, job.quantize)
     }
 
-    /// True when the prompt already parses as a JSON object. Only then can FIBO ride
-    /// the warm driver — a plain-text prompt needs the CLI's FIBO-VLM to structure it
-    /// (the warm model's encoder would `json.loads`-crash on plain text).
-    private static func isJSONPrompt(_ prompt: String) -> Bool {
-        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("{"), let data = trimmed.data(using: .utf8) else { return false }
-        return (try? JSONSerialization.jsonObject(with: data)) != nil
-    }
-
-    /// Warm driver for JSON prompts; nil (CLI + VLM) for plain text. Keeping FIBO
-    /// resident avoids re-loading + re-quantizing the ~24 GB model on every run.
+    /// Every FIBO job rides the warm driver: a JSON prompt goes straight to the
+    /// resident model; a plain-text prompt is structured by the FIBO-VLM inside the
+    /// driver (the VLM is kept resident too), so plain text stays warm as well —
+    /// only the first plain-text run pays the one-time ~8 GB VLM load.
     static func driverRequest(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        guard isJSONPrompt(job.prompt) else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let outputs: [DriverOutput] = job.seeds.isEmpty
             ? [DriverOutput(seed: ctx.seed, path: ctx.outputFile)]

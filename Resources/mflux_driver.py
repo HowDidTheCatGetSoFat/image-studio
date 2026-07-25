@@ -206,6 +206,10 @@ def _unload(reason):
         _warm.model._encode_prompt_pair = _warm._orig_encode
     elif _warm.family == "krea2":
         _warm.model._encode_prompts = _warm._orig_encode
+    # Drop the resident FIBO-VLM (loaded only for plain-text FIBO prompts) so its
+    # ~8 GB is freed along with the model.
+    if getattr(_warm, "fibo_vlm", None) is not None:
+        _warm.fibo_vlm = None
     _warm = None
     gc.collect()
     mx.clear_cache()
@@ -433,6 +437,40 @@ def _generate_kwargs(req, seed, prompt):
     }
 
 
+def _fibo_json_prompt(warm, req, prompt):
+    """FIBO's encoder needs valid JSON. A JSON prompt passes through; a plain-text
+    prompt is structured by the FIBO-VLM — kept RESIDENT on the warm model (and the
+    result cached per unique prompt) so plain-text FIBO stays warm too: the VLM
+    loads once, then both it and the FIBO model are reused across runs."""
+    import json
+
+    if prompt is None:
+        return prompt
+    try:
+        json.loads(prompt)
+        return prompt  # already JSON — no VLM needed
+    except (json.JSONDecodeError, TypeError):
+        pass
+
+    cache = getattr(warm, "fibo_json_cache", None)
+    if cache is None:
+        cache = {}
+        warm.fibo_json_cache = cache
+    if prompt in cache:
+        return cache[prompt]
+
+    vlm = getattr(warm, "fibo_vlm", None)
+    if vlm is None:
+        from mflux.models.fibo_vlm.model.fibo_vlm import FiboVLM
+
+        emit({"event": "loading", "what": "fibo-vlm"})
+        vlm = FiboVLM(quantize=req.get("quantize"))
+        warm.fibo_vlm = vlm
+    structured = vlm.generate(prompt=prompt, seed=42)
+    cache[prompt] = structured
+    return structured
+
+
 def _generate_once(req):
     import mlx.core as mx
 
@@ -459,6 +497,8 @@ def _generate_once(req):
 
     for out in req["outputs"]:
         prompt = out.get("prompt") or req["prompt"]
+        if req.get("family") == "fibo":
+            prompt = _fibo_json_prompt(warm, req, prompt)
         image = model.generate_image(**_generate_kwargs(req, out["seed"], prompt))
         ImageUtil.save_image(image=image, path=out["path"], export_json_metadata=False)
         emit({"event": "image", "seed": out["seed"], "path": out["path"]})

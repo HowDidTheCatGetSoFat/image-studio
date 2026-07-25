@@ -38,10 +38,10 @@ struct FiboParamsPanelView: View {
         SectionContainerView(
             title: "Prompt",
             info: "FIBO is JSON-native. The Structured editor builds the JSON for you "
-                + "field by field, so generation reuses the warm model (fast). Raw mode "
-                + "takes a pasted JSON object OR a plain description — plain text is sent "
-                + "to the CLI so the FIBO-VLM can structure it, which re-loads the model "
-                + "each time (not warm)."
+                + "field by field. Raw mode takes a pasted JSON object OR a plain "
+                + "description — plain text is structured by the FIBO-VLM. Either way the "
+                + "model stays warm between runs; a plain description just pays a one-time "
+                + "VLM load the first time you use it."
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 Picker("", selection: $params.useStructured) {
@@ -63,7 +63,7 @@ struct FiboParamsPanelView: View {
                         hint: "A JSON object (warm) or plain text (VLM-structured, not warm)"
                     )
                     if !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Label(promptIsJSON ? "Structured JSON — stays warm" : "Plain text — VLM structures it (not warm)",
+                        Label(promptIsJSON ? "Structured JSON — stays warm" : "Plain text — VLM structures it (warm after 1st load)",
                               systemImage: promptIsJSON ? "curlybraces" : "text.alignleft")
                             .font(.caption2)
                             .foregroundStyle(promptIsJSON ? .green : .secondary)
