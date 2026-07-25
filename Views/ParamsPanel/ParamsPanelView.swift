@@ -422,33 +422,12 @@ struct ParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-                    .accessibilityHint("Opens a file picker to select an image for img2img generation")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .keyboardShortcut("v", modifiers: .command)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard (⌘V)")
-                    }
-                }
+                ImageDropZone(
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {
@@ -572,32 +551,45 @@ struct ParamsPanelView: View {
                 }
             }
 
-            HStack(spacing: 6) {
-                Button {
-                    browseEditImages()
-                } label: {
-                    HStack {
-                        Image(systemName: "photo.badge.plus")
-                        Text(params.editImagePaths.isEmpty ? "Choose Image…" : "Add Image…")
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Add reference image")
-
-                if clipboardMonitor.hasImage {
-                    Button { pasteEditImage() } label: {
-                        Image(systemName: "doc.on.clipboard")
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 4)
+            // Empty: the whole area is a drop zone. Once there are images, the list
+            // itself is the drop target, so this shrinks back to a compact Add button.
+            if params.editImagePaths.isEmpty {
+                ImageDropZone(
+                    title: "Drop reference images here",
+                    subtitle: "several can be dropped at once · or click to browse",
+                    isTargeted: isEditDropTargeted,
+                    onBrowse: browseEditImages,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteEditImage
+                )
+            } else {
+                HStack(spacing: 6) {
+                    Button {
+                        browseEditImages()
+                    } label: {
+                        HStack {
+                            Image(systemName: "photo.badge.plus")
+                            Text("Add Image…")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .keyboardShortcut("v", modifiers: .command)
-                    .accessibilityLabel("Paste image from clipboard")
-                    .help("Paste image from clipboard (⌘V)")
+                    .accessibilityLabel("Add reference image")
+
+                    if clipboardMonitor.hasImage {
+                        Button { pasteEditImage() } label: {
+                            Image(systemName: "doc.on.clipboard")
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .keyboardShortcut("v", modifiers: .command)
+                        .accessibilityLabel("Paste image from clipboard")
+                        .help("Paste image from clipboard (⌘V)")
+                    }
                 }
             }
         }

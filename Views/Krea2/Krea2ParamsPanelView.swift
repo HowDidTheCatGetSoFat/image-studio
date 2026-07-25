@@ -285,32 +285,12 @@ struct Krea2ParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-                    .accessibilityHint("Opens a file picker to select an image for img2img generation")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard")
-                    }
-                }
+                ImageDropZone(
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {

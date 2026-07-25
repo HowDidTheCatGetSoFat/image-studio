@@ -49,33 +49,20 @@ struct HintImageWell: View {
         .dropHighlight(isDropTargeted)
     }
 
-    private var emptyState: some View {
-        HStack(spacing: 6) {
-            Button { browse() } label: {
-                HStack {
-                    Image(systemName: "photo.badge.plus")
-                    Text(placeholder)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityLabel("Choose control image")
-            .accessibilityHint("Opens a file picker to select the hint image")
+    /// The default placeholder is a button label ("Choose Image…"); the drop zone
+    /// wants a drop-phrased title. A caller-supplied placeholder is used verbatim.
+    private var dropTitle: String {
+        placeholder == "Choose Image…" ? "Drop a hint image here" : placeholder
+    }
 
-            if clipboardMonitor.hasImage {
-                Button { paste() } label: {
-                    Image(systemName: "doc.on.clipboard")
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 4)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Paste image from clipboard")
-                .help("Paste image from clipboard")
-            }
-        }
+    private var emptyState: some View {
+        ImageDropZone(
+            title: dropTitle,
+            isTargeted: isDropTargeted,
+            onBrowse: browse,
+            canPaste: clipboardMonitor.hasImage,
+            onPaste: paste
+        )
     }
 
     private var filledState: some View {

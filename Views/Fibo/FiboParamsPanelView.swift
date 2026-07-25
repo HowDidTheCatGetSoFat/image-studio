@@ -325,31 +325,13 @@ struct FiboParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard")
-                    }
-                }
+                ImageDropZone(
+                    title: params.isEdit ? "Drop the image to edit here" : "Drop an image here",
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {
@@ -436,17 +418,13 @@ struct FiboParamsPanelView: View {
     private var maskSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             if params.maskPath.isEmpty {
-                Button { browseMask() } label: {
-                    HStack {
-                        Image(systemName: "square.dashed")
-                        Text("Choose Mask…")
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Choose mask image")
+                ImageDropZone(
+                    title: "Drop a mask here",
+                    subtitle: "same size as the source image · or click to browse",
+                    systemImage: "square.dashed",
+                    isTargeted: isMaskDropTargeted,
+                    onBrowse: browseMask
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.maskPath) {
