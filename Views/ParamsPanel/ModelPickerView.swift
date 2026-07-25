@@ -73,6 +73,9 @@ struct ModelPickerView: View {
                     modelMenuButton("Qwen-Image Edit", value: .qwenImageEdit)
                     modelMenuButton("FIBO", value: .fibo)
                     modelMenuButton("FIBO Lite", value: .fiboLite)
+                    // FIBO Edit (the general editor) is intentionally not offered —
+                    // see FluxModelVariant.fiboEdit for why.
+                    modelMenuButton("FIBO Edit RMBG", value: .fiboEditRMBG)
                     Divider()
                     modelMenuButton("Custom…", value: .custom)
                 } label: {

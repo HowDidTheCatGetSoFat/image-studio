@@ -31,7 +31,7 @@ final class ParamsPanelState {
         case .zimageTurbo, .zimage: .zimage
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: .mageFlow
         case .qwenImage, .qwenImageEdit: .qwen
-        case .fibo, .fiboLite: .fibo
+        case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: .fibo
         default: .flux
         }
     }

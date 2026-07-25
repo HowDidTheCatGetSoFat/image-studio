@@ -300,6 +300,8 @@ nonisolated struct FiboMetadata: Codable {
             quantize: job.quantize,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            maskPath: (job.modelVariant.isFiboEdit && !job.maskPath.isEmpty) ? job.maskPath : nil,
+            emitMatte: job.modelVariant.isFiboEditRMBG ? job.emitMatte : nil,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -320,6 +322,10 @@ nonisolated struct FiboMetadata: Codable {
     var quantize: Int
     var imagePath: String?
     var imageStrength: Double?
+    /// FIBO Edit: the localized-edit mask, if one was used.
+    var maskPath: String?
+    /// FIBO Edit (RMBG): whether the raw grayscale matte was written too.
+    var emitMatte: Bool?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?

@@ -16,6 +16,8 @@ struct FiboFormState: Codable {
     var quantize: Int = 8
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var maskPath: String = ""
+    var emitMatte: Bool = false
     var board: String = ""
 
     init() {}
@@ -35,6 +37,8 @@ struct FiboFormState: Codable {
         quantize = (try? c.decode(Int.self, forKey: .quantize)) ?? 8
         imagePath = (try? c.decode(String.self, forKey: .imagePath)) ?? ""
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
+        maskPath = (try? c.decode(String.self, forKey: .maskPath)) ?? ""
+        emitMatte = (try? c.decode(Bool.self, forKey: .emitMatte)) ?? false
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -61,6 +65,8 @@ final class FiboParamsPanelState {
     var quantize: Int = 8
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var maskPath: String = ""
+    var emitMatte: Bool = false
     var board: String = ""
 
     /// True for the distilled, guidance-free FIBO Lite variant.
@@ -68,9 +74,20 @@ final class FiboParamsPanelState {
         variant.isFiboLite
     }
 
+    /// True for the image-editing variant (FIBO Edit / Fibo-Edit-RMBG).
+    var isEdit: Bool {
+        variant.isFiboEdit
+    }
+
     /// The final prompt string sent to the runner: canonical JSON from the
     /// structured editor, or the raw field (JSON or plain text). Nil when empty.
+    /// For FIBO Edit the "prompt" is a plain-language edit instruction taken
+    /// straight from the raw field (the structured scene editor doesn't apply).
     var resolvedPromptString: String? {
+        if isEdit {
+            let t = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : prompt
+        }
         if useStructured {
             return structured.toJSON()
         }
@@ -78,8 +95,30 @@ final class FiboParamsPanelState {
         return t.isEmpty ? nil : prompt
     }
 
+    /// True when a mask is attached whose pixel size differs from the source image's.
+    /// mflux requires them to match and otherwise raises "Mask and image must have the
+    /// same size" — which on some edit paths is caught and printed by the CLI, leaving
+    /// it to exit 0 so the run would be reported as a success that wrote no image. The
+    /// mismatch is blocked up front instead. This also covers a mask left attached
+    /// after the source image was swapped: a same-size mask stays valid (so the user
+    /// doesn't lose it), a differently-sized one is caught here.
+    var maskSizeMismatch: Bool {
+        guard isEdit, !maskPath.isEmpty, !imagePath.isEmpty,
+              let source = RunnerSupport.pixelSize(ofImageAt: imagePath),
+              let mask = RunnerSupport.pixelSize(ofImageAt: maskPath) else { return false }
+        return source != mask
+    }
+
     var canGenerate: Bool {
-        resolvedPromptString != nil
+        // Both edit variants need a source image. The general editor also needs an
+        // instruction; RMBG can run with an empty one (it removes the background).
+        if isEdit {
+            guard !maskSizeMismatch else { return false }
+            let hasImage = !imagePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if variant.isFiboEditRMBG { return hasImage }
+            return hasImage && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return resolvedPromptString != nil
     }
 
     /// Aligns the form to a newly-picked variant, swapping step/guidance defaults
@@ -108,6 +147,8 @@ final class FiboParamsPanelState {
             quantize = s.quantize
             imagePath = s.imagePath
             imageStrength = s.imageStrength
+            maskPath = s.maskPath
+            emitMatte = s.emitMatte
             board = s.board
             seed = -1
             return
@@ -118,6 +159,8 @@ final class FiboParamsPanelState {
         quantize = d.quantize
         width = d.width
         height = d.height
+        maskPath = ""
+        emitMatte = false
         board = settings.defaultBoard
         seed = -1
     }
@@ -137,6 +180,8 @@ final class FiboParamsPanelState {
         s.quantize = quantize
         s.imagePath = imagePath
         s.imageStrength = imageStrength
+        s.maskPath = maskPath
+        s.emitMatte = emitMatte
         s.board = board
         return s
     }
@@ -146,7 +191,14 @@ final class FiboParamsPanelState {
     /// FIBO object, otherwise it lands in the raw field.
     func apply(metadata meta: FiboMetadata, newSeed: Bool) {
         variant = meta.resolvedVariant
-        if let parsed = FiboPrompt(json: meta.prompt) {
+        // FIBO Edit stores a plain-language edit instruction (or an
+        // {"edit_instruction": …} object), not a scene JSON, so keep it in the raw
+        // field and don't feed it to the structured scene editor.
+        if variant.isFiboEdit {
+            prompt = meta.prompt
+            useStructured = false
+            structured = .init()
+        } else if let parsed = FiboPrompt(json: meta.prompt) {
             structured = parsed
             useStructured = true
             prompt = ""
@@ -163,6 +215,8 @@ final class FiboParamsPanelState {
         quantize = meta.quantize
         imagePath = meta.imagePath ?? ""
         imageStrength = meta.imageStrength ?? 0.75
+        maskPath = meta.maskPath ?? ""
+        emitMatte = meta.emitMatte ?? false
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -188,6 +242,8 @@ final class FiboParamsPanelState {
             quantize: quantize,
             imagePath: imagePath,
             imageStrength: imageStrength,
+            maskPath: isEdit ? maskPath : "",
+            emitMatte: variant.isFiboEditRMBG ? emitMatte : false,
             board: board
         )
         if count > 1 {

@@ -179,6 +179,15 @@ struct ModelDefaultsView: View {
                 }
                 .padding(.vertical, 2)
                 .tag(Selection.model(.fiboLite))
+                // FIBO Edit (the general editor) is intentionally not listed — see
+                // FluxModelVariant.fiboEdit for why.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("FIBO Edit RMBG").font(.callout)
+                    Text("background removal + matte · \(FluxModelVariant.fiboEditRMBG.defaultSteps) steps · BF16/Q8/Q4 · ~24 GB · gated")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.fiboEditRMBG))
             }
             Section("Upscale") {
                 VStack(alignment: .leading, spacing: 2) {

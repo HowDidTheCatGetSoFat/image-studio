@@ -14,6 +14,7 @@ struct FiboParamsPanelView: View {
     @Environment(TimingStore.self) private var timing
 
     @State private var isImageDropTargeted: Bool = false
+    @State private var isMaskDropTargeted: Bool = false
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
@@ -35,6 +36,105 @@ struct FiboParamsPanelView: View {
     }
 
     var body: some View {
+        if params.isEdit {
+            editPromptSection
+        } else {
+            scenePromptSection
+        }
+
+        Divider()
+
+        SectionContainerView(
+            title: params.isEdit ? "Image to edit" : "Image Input",
+            info: params.isEdit
+                ? "The source image FIBO Edit modifies (required). Drag an image here or "
+                + "click to browse. Output dimensions follow this image."
+                : "Optional reference image for image-to-image generation. Drag an image "
+                + "here or click to browse. Higher strength = closer to the original image."
+        ) {
+            img2ImgSection
+        }
+        .onAppear { clipboardMonitor.start() }
+        .onDisappear { clipboardMonitor.stop() }
+
+        if params.isEdit {
+            Divider()
+            SectionContainerView(
+                title: "Mask (optional)",
+                info: "Restrict the edit to part of the image. White areas are edited, black "
+                    + "kept. The mask must match the source image's size."
+            ) {
+                maskSection
+            }
+            if params.variant.isFiboEditRMBG {
+                Divider()
+                SectionContainerView(
+                    title: "Matte",
+                    info: "Fibo-Edit-RMBG cuts the subject out onto transparency. It can also "
+                        + "save the raw grayscale alpha matte next to the result, handy for "
+                        + "compositing the subject onto a new background."
+                ) {
+                    Toggle(isOn: $params.emitMatte) {
+                        Text("Also save the grayscale matte").font(.caption)
+                    }
+                    .toggleStyle(.checkbox)
+                    .accessibilityLabel("Save grayscale matte")
+                }
+            }
+        }
+
+        Divider()
+
+        SectionContainerView(
+            title: "Folder",
+            info: "Organizes generated images into named subfolders inside your output "
+                + "directory. Leave as Default to keep everything in one place."
+        ) {
+            FolderComboBox(
+                text: $params.board,
+                options: gallery.boards.filter { $0 != "Default" },
+                placeholder: "Default"
+            )
+            .accessibilityLabel("Output group")
+            .accessibilityHint("Subfolder name for organizing generated images")
+        }
+
+        if !params.isEdit {
+            Divider()
+            SectionContainerView(title: nil, info: nil) {
+                VStack(alignment: .leading, spacing: 6) {
+                    DimensionPickerView(width: $params.width, height: $params.height, constraints: .fibo)
+                    GenerationEstimateView(estimate: estimate, width: params.width, height: params.height)
+                }
+            }
+        }
+
+        Divider()
+
+        SectionContainerView(title: nil, info: nil) {
+            stepsAndSeedRow
+        }
+
+        if !params.isLite {
+            Divider()
+            SectionContainerView(
+                title: "Guidance",
+                info: params.isEdit
+                    ? "How closely the edit follows your instruction. Fibo-Edit-RMBG is tuned "
+                    + "around 1.0."
+                    : "How closely the model follows your prompt. Base FIBO is tuned around 5.0; "
+                    + "FIBO Lite runs guidance-free."
+            ) {
+                guidanceRow
+            }
+        }
+    }
+
+    // MARK: - Prompt sections
+
+    /// The JSON-native scene prompt (structured editor / raw JSON-or-text) for the
+    /// txt2img FIBO variants.
+    private var scenePromptSection: some View {
         SectionContainerView(
             title: "Prompt",
             info: "FIBO is JSON-native. The Structured editor builds the JSON for you "
@@ -88,59 +188,42 @@ struct FiboParamsPanelView: View {
                 }
             }
         }
+    }
 
-        Divider()
-
+    /// The plain-language edit instruction for FIBO Edit. Required for the general
+    /// editor; optional for RMBG (an empty instruction removes the background).
+    private var editPromptSection: some View {
         SectionContainerView(
-            title: "Image Input",
-            info: "Optional reference image for image-to-image generation. Drag an image "
-                + "here or click to browse. Higher strength = closer to the original image."
+            title: "Edit instruction",
+            info: params.variant.isFiboEditRMBG
+                ? "Optional. Leave empty to cut the main subject out of the background. Or "
+                + "describe which subject to keep (e.g. \"keep the red car\")."
+                : "Describe the change in plain language (e.g. \"make the car red\", \"add "
+                + "sunglasses\"). The FIBO-VLM turns it into a structured edit against your "
+                + "source image."
         ) {
-            img2ImgSection
-        }
-        .onAppear { clipboardMonitor.start() }
-        .onDisappear { clipboardMonitor.stop() }
-
-        Divider()
-
-        SectionContainerView(
-            title: "Folder",
-            info: "Organizes generated images into named subfolders inside your output "
-                + "directory. Leave as Default to keep everything in one place."
-        ) {
-            FolderComboBox(
-                text: $params.board,
-                options: gallery.boards.filter { $0 != "Default" },
-                placeholder: "Default"
-            )
-            .accessibilityLabel("Output group")
-            .accessibilityHint("Subfolder name for organizing generated images")
-        }
-
-        Divider()
-
-        SectionContainerView(title: nil, info: nil) {
-            VStack(alignment: .leading, spacing: 6) {
-                DimensionPickerView(width: $params.width, height: $params.height, constraints: .fibo)
-                GenerationEstimateView(estimate: estimate, width: params.width, height: params.height)
+            VStack(alignment: .leading, spacing: 8) {
+                GrowingPromptField(
+                    text: $params.prompt,
+                    placeholder: params.variant.isFiboEditRMBG
+                        ? "What subject to keep? (optional — empty removes the background)…"
+                        : "What should change?…",
+                    label: "Edit instruction",
+                    hint: "Plain language; the VLM structures it against the source image"
+                )
+                // The edit model runs classifier-free guidance whenever guidance != 1.0,
+                // so a negative prompt works here just like it does for base FIBO.
+                GrowingPromptField(
+                    text: $params.negativePrompt,
+                    placeholder: "Negative prompt (optional)…",
+                    label: "Negative prompt",
+                    hint: params.guidance == 1.0
+                        ? "Needs guidance above 1.0 to take effect"
+                        : "Describe elements to avoid"
+                )
             }
-        }
-
-        Divider()
-
-        SectionContainerView(title: nil, info: nil) {
-            stepsAndSeedRow
-        }
-
-        if !params.isLite {
-            Divider()
-            SectionContainerView(
-                title: "Guidance",
-                info: "How closely the model follows your prompt. Base FIBO is tuned around 5.0; "
-                    + "FIBO Lite runs guidance-free."
-            ) {
-                guidanceRow
-            }
+        } accessory: {
+            PromptHistoryButton { params.prompt = $0 }
         }
     }
 
@@ -280,14 +363,17 @@ struct FiboParamsPanelView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(URL(fileURLWithPath: params.imagePath).lastPathComponent)
                             .font(.caption).lineLimit(1).truncationMode(.middle)
-                        HStack(spacing: 4) {
-                            Text("Strength").font(.caption2).foregroundStyle(.secondary)
-                            Slider(value: $params.imageStrength, in: 0.05 ... 0.95)
-                                .onChange(of: params.imageStrength) { _, v in params.imageStrength = round(v / 0.05) * 0.05 }
-                                .accessibilityLabel("Image strength")
-                                .accessibilityValue(String(format: "%.0f%%", params.imageStrength * 100))
-                            Text(String(format: "%.0f%%", params.imageStrength * 100))
-                                .font(.caption2).monospacedDigit().frame(width: 30)
+                        // FIBO Edit has no img2img strength — the whole source image is edited.
+                        if !params.isEdit {
+                            HStack(spacing: 4) {
+                                Text("Strength").font(.caption2).foregroundStyle(.secondary)
+                                Slider(value: $params.imageStrength, in: 0.05 ... 0.95)
+                                    .onChange(of: params.imageStrength) { _, v in params.imageStrength = round(v / 0.05) * 0.05 }
+                                    .accessibilityLabel("Image strength")
+                                    .accessibilityValue(String(format: "%.0f%%", params.imageStrength * 100))
+                                Text(String(format: "%.0f%%", params.imageStrength * 100))
+                                    .font(.caption2).monospacedDigit().frame(width: 30)
+                            }
                         }
                     }
                 }
@@ -342,6 +428,89 @@ struct FiboParamsPanelView: View {
             if Self.imageExtensions.contains(url.pathExtension.lowercased()) {
                 params.imagePath = url.path
             }
+        }
+    }
+
+    // MARK: - Mask (FIBO Edit)
+
+    private var maskSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if params.maskPath.isEmpty {
+                Button { browseMask() } label: {
+                    HStack {
+                        Image(systemName: "square.dashed")
+                        Text("Choose Mask…")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Choose mask image")
+            } else {
+                HStack(spacing: 8) {
+                    if let img = NSImage(contentsOfFile: params.maskPath) {
+                        Image(nsImage: img)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 48, height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .thumbnailHoverPreview(imagePath: params.maskPath)
+                    }
+                    Text(URL(fileURLWithPath: params.maskPath).lastPathComponent)
+                        .font(.caption).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button { params.maskPath = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove mask")
+                }
+                // mflux rejects a mask whose pixel size differs from the source image,
+                // and on some paths it reports that failure as a success that wrote no
+                // file — so say so here and keep Generate disabled.
+                if params.maskSizeMismatch {
+                    Label("Mask size doesn't match the source image — pick a mask with the same dimensions",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .dropDestination(for: String.self, action: { paths, _ in
+            guard let path = paths.first else { return false }
+            let ext = (path as NSString).pathExtension.lowercased()
+            guard Self.imageExtensions.contains(ext) else { return false }
+            params.maskPath = path
+            return true
+        }, isTargeted: { isMaskDropTargeted = $0 })
+        // In-app gallery drags arrive as a plain path String; Finder drags arrive as
+        // public.file-url, so both destinations are needed (same pairing as the
+        // source-image well above).
+        .onDrop(of: [.fileURL], isTargeted: $isMaskDropTargeted) { providers in
+            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
+                guard let data,
+                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+                let ext = url.pathExtension.lowercased()
+                guard Self.imageExtensions.contains(ext) else { return }
+                DispatchQueue.main.async {
+                    self.params.maskPath = url.path
+                }
+            }
+            return true
+        }
+        .dropHighlight(isMaskDropTargeted)
+    }
+
+    private func browseMask() {
+        let panel = NSOpenPanel()
+        panel.allowsOtherFileTypes = true
+        panel.title = "Select Mask Image"
+        if panel.runModal() == .OK, let url = panel.url,
+           Self.imageExtensions.contains(url.pathExtension.lowercased()) {
+            params.maskPath = url.path
         }
     }
 }

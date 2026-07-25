@@ -24,6 +24,29 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// ``.fibo`` ``ModelFamily``; carried on ``FiboJob``.
     case fibo
     case fiboLite = "fibo-lite"
+    /// FIBO Edit (Bria Fibo-Edit) — general instruction-based image editing: a
+    /// plain-language edit instruction (the FIBO-VLM structures it against the
+    /// source image) rewrites the pixels. CLI-only (`mflux-generate-fibo-edit`);
+    /// shares the ``.fibo`` family + ``FiboJob``.
+    ///
+    /// NOT SELECTABLE: the published `briaai/Fibo-Edit` weights don't work. The model
+    /// ignores the conditioning image and generates from the text alone — a rich
+    /// scene JSON reproduces the described scene buried in colour noise, and a short
+    /// instruction produces pure noise. Isolated across quantize (bf16/Q8), guidance
+    /// (1.0/3.5/5.0, i.e. CFG on and off) and prompt length; the sibling
+    /// `Fibo-Edit-RMBG` checkpoint is clean through the exact same code path, its
+    /// 846 transformer tensor names match one-for-one, and base FIBO is clean with
+    /// CFG — so this is the checkpoint, not the port or the arguments. (The repo also
+    /// ships a `transformer_old/` and its `transformer/config.json` records
+    /// `_name_or_path: …/base_pipeline/transformer`, which suggests the base
+    /// pipeline's weights were published in place of the edit-trained ones.)
+    /// Everything below stays wired: re-listing it in ``allModels`` and the picker is
+    /// all it takes once upstream fixes the weights.
+    case fiboEdit = "fibo-edit"
+    /// FIBO Edit RMBG (Bria Fibo-Edit-RMBG) — background removal: produces an RGBA
+    /// cutout of the subject (original RGB + generated alpha matte) plus an optional
+    /// grayscale matte file. Same edit CLI/panel as ``.fiboEdit``.
+    case fiboEditRMBG = "fibo-edit-rmbg"
     case custom
 
     /// Flux.2 variants only — used for base-model pickers and LoRA sections.
@@ -37,7 +60,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             .ideogram4, .krea2, .zimageTurbo, .zimage,
             .mageFlowTurbo, .mageFlow, .mageFlowBase,
             .qwenImage, .qwenImageEdit,
-            .fibo, .fiboLite,
+            // .fiboEdit is deliberately absent — see the case's docs (upstream weights).
+            .fibo, .fiboLite, .fiboEditRMBG,
         ]
     }
 
@@ -120,15 +144,28 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         self == .qwenImageEdit
     }
 
-    /// Both FIBO variants (base + distilled Lite). They share the ``.fibo``
-    /// ``ModelFamily`` and one generation pipeline.
+    /// All FIBO variants (base + distilled Lite + Edit + Edit RMBG). They share the
+    /// ``.fibo`` ``ModelFamily`` and one ``FiboJob``.
     var isFibo: Bool {
-        self == .fibo || self == .fiboLite
+        self == .fibo || self == .fiboLite || self == .fiboEdit || self == .fiboEditRMBG
     }
 
     /// The distilled/guidance-free FIBO Lite specifically.
     var isFiboLite: Bool {
         self == .fiboLite
+    }
+
+    /// Either image-editing variant (`mflux-generate-fibo-edit`): needs a source
+    /// image, takes a plain-language edit instruction plus an optional mask. CLI
+    /// -only, no warm driver, no structured scene editor.
+    var isFiboEdit: Bool {
+        self == .fiboEdit || self == .fiboEditRMBG
+    }
+
+    /// The background-removal edit variant specifically (Fibo-Edit-RMBG): outputs an
+    /// RGBA cutout and can also save the grayscale matte.
+    var isFiboEditRMBG: Bool {
+        self == .fiboEditRMBG
     }
 
     var isFlux: Bool {
@@ -166,6 +203,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImageEdit: "Qwen-Image Edit"
         case .fibo: "FIBO"
         case .fiboLite: "FIBO Lite"
+        case .fiboEdit: "FIBO Edit"
+        case .fiboEditRMBG: "FIBO Edit RMBG"
         case .custom: "Custom Model"
         }
     }
@@ -187,6 +226,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImage, .qwenImageEdit: 20 // Qwen-Image reference default
         case .fibo: 50 // base FIBO typical
         case .fiboLite: 8 // distilled few-step
+        case .fiboEdit: 50 // fibo-edit MODEL_INFERENCE_STEPS
+        case .fiboEditRMBG: 10 // fibo-edit-rmbg MODEL_INFERENCE_STEPS
         default: isDistilled ? 4 : 50
         }
     }
@@ -203,6 +244,10 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImageEdit: 2.5 // GUIDANCE_SCALE_KONTEXT
         case .fibo: 5.0 // base FIBO typical
         case .fiboLite: 1.0 // distilled, no CFG
+        // Bria's Fibo-Edit reference uses guidance_scale=5; mflux falls back to its
+        // generic 3.5 only because the model ships no per-model default.
+        case .fiboEdit: 5.0
+        case .fiboEditRMBG: 1.0 // fibo-edit-rmbg FIBO_EDIT_RMBG_GUIDANCE_DEFAULT
         default: isDistilled ? 1.0 : 3.5
         }
     }
@@ -224,7 +269,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
         case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
-        case .fibo, .fiboLite: nil // JSON prompt / SmolLM3 encoder
+        case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: nil // JSON prompt / SmolLM3 encoder
         case .ideogram4, .custom: nil
         }
     }
@@ -239,6 +284,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: 17.5 // ~17.5 GB bf16
         case .qwenImage, .qwenImageEdit: 58.0 // 20B DiT + Qwen2.5-VL 7B encoder + VAE, bf16
         case .fibo, .fiboLite: 24.0 // ~24 GB bf16 (DiT + SmolLM3 encoder + VAE)
+        case .fiboEdit, .fiboEditRMBG: 24.0 // Fibo-Edit: ~24 GB bf16 (edit DiT + encoder + VAE)
         case .custom: 0
         }
     }
@@ -259,6 +305,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         case .fibo: "briaai/FIBO"
         case .fiboLite: "briaai/Fibo-lite"
+        case .fiboEdit: "briaai/Fibo-Edit"
+        case .fiboEditRMBG: "briaai/Fibo-Edit-RMBG"
         default: rawValue
         }
     }
@@ -286,6 +334,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         case .fibo: "briaai/FIBO"
         case .fiboLite: "briaai/Fibo-lite"
+        case .fiboEdit: "briaai/Fibo-Edit"
+        case .fiboEditRMBG: "briaai/Fibo-Edit-RMBG"
         case .custom: nil
         }
     }
@@ -308,6 +358,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .qwenImageEdit: "qwen-image-edit-2511"
         case .fibo: "briaai--fibo"
         case .fiboLite: "fibo-lite"
+        case .fiboEdit: "briaai--fibo-edit"
+        case .fiboEditRMBG: "fibo-edit-rmbg"
         case .custom: ""
         }
     }

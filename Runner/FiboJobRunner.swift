@@ -32,12 +32,14 @@ enum FiboRunnerSpec: JobRunnerSpec {
         return trimmed.isEmpty ? nil : job.negativePrompt
     }
 
-    static func binaryName(job _: FiboJob) -> String {
-        "mflux-generate-fibo"
+    static func binaryName(job: FiboJob) -> String {
+        job.modelVariant.isFiboEdit ? "mflux-generate-fibo-edit" : "mflux-generate-fibo"
     }
 
-    static func binaryPath(job _: FiboJob, settings: AppSettings) -> String {
-        BinaryDetector.mfluxGenerateFibo(in: settings.mfluxBinaryDir)
+    static func binaryPath(job: FiboJob, settings: AppSettings) -> String {
+        job.modelVariant.isFiboEdit
+            ? BinaryDetector.mfluxGenerateFiboEdit(in: settings.mfluxBinaryDir)
+            : BinaryDetector.mfluxGenerateFibo(in: settings.mfluxBinaryDir)
     }
 
     /// FIBO quantizes IN MEMORY from the repo — it does NOT mflux-save. FIBO's
@@ -73,6 +75,14 @@ enum FiboRunnerSpec: JobRunnerSpec {
         meta.seed = seed
         meta.startedAt = startedAt
         meta.generatedAt = generatedAt
+        // The edit CLI derives the output size from the source image (the app passes no
+        // --width/--height and hides the canvas picker), so the form's txt2img canvas
+        // that rides along on the job is not this image's size. Stamp what was actually
+        // written instead of a number that is never true.
+        if job.modelVariant.isFiboEdit, let size = RunnerSupport.pixelSize(ofImageAt: path) {
+            meta.width = Int(size.width)
+            meta.height = Int(size.height)
+        }
         MetadataSidecar.writeFibo(meta, for: path)
     }
 
@@ -89,6 +99,9 @@ enum FiboRunnerSpec: JobRunnerSpec {
     /// driver (the VLM is kept resident too), so plain text stays warm as well —
     /// only the first plain-text run pays the one-time ~8 GB VLM load.
     static func driverRequest(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // FIBO Edit is CLI-only: it needs the fibo-edit pipeline (source image +
+        // mask + VLM edit-instruction structuring) that the warm driver doesn't run.
+        guard !job.modelVariant.isFiboEdit else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let outputs: [DriverOutput] = job.seeds.isEmpty
             ? [DriverOutput(seed: ctx.seed, path: ctx.outputFile)]
@@ -124,6 +137,9 @@ enum FiboRunnerSpec: JobRunnerSpec {
     }
 
     static func buildArgs(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> [String] {
+        if job.modelVariant.isFiboEdit {
+            return buildEditArgs(job: job, ctx: ctx, settings: settings)
+        }
         var args: [String] = []
 
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
@@ -156,6 +172,77 @@ enum FiboRunnerSpec: JobRunnerSpec {
                 "--image-path", job.imagePath,
                 "--image-strength", String(format: "%.2f", job.imageStrength),
             ]
+        }
+
+        if settings.mlxCacheLimitGB > 0 {
+            args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
+        }
+
+        args += ["--stepwise-image-output-dir", ctx.stepwiseDir.path]
+
+        return args
+    }
+
+    /// Arguments for `mflux-generate-fibo-edit` (Fibo-Edit-RMBG). The source image
+    /// is REQUIRED; the prompt is an optional plain-language edit instruction (the
+    /// FIBO-VLM structures it against the image, or RMBG falls back to a background
+    /// -removal matte when empty). Dimensions are derived from the source image, so
+    /// no `--width/--height` is passed, and there is no img2img strength.
+    private static func buildEditArgs(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> [String] {
+        var args: [String] = []
+        let (model, quantizeArg) = resolveModel(job: job, settings: settings)
+        args += ["--model", model]
+
+        args += ["--image-path", job.imagePath]
+        if !job.maskPath.isEmpty {
+            args += ["--mask-path", job.maskPath]
+        }
+
+        // An empty instruction is valid for RMBG: the CLI then applies its default
+        // background-removal matte prompt. A non-empty one is structured by the VLM.
+        let instruction = job.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !instruction.isEmpty {
+            args += ["--prompt", job.prompt]
+        }
+
+        // FIBOEdit runs classifier-free guidance whenever guidance != 1.0, and takes a
+        // negative prompt through the same path as the txt2img variants — so it is
+        // functional for the general editor (guidance 3.5) and inert for RMBG at its
+        // guidance-1.0 default, exactly like base FIBO at guidance 1.0.
+        if let negative = negativePromptArg(for: job) {
+            args += ["--negative-prompt", negative]
+        }
+
+        args += ["--steps", "\(job.steps)"]
+        args += ["--guidance", String(format: "%.2f", job.guidance)]
+        args += ["--output", ctx.outputFile]
+
+        // RMBG can also emit the raw grayscale matte alongside the composite, named by
+        // inserting "-matte" before the extension. (--matte-output is rejected by the
+        // CLI on the non-RMBG editor.) On the multi-seed path `ctx.outputFile` carries
+        // no seed: mflux appends `_seed_<n>` to --output itself, but it does NOT rewrite
+        // --matte-output, so the seed has to be spelled out here or every seed's matte
+        // resolves to the same name and none of them identify their image. The CLI
+        // expands `{seed}` in --matte-output, and `_seed_<n>` matches the naming
+        // ``RunnerSupport.expandedPaths`` reconciles the batch against.
+        if job.modelVariant.isFiboEditRMBG, job.emitMatte {
+            let out = ctx.outputFile as NSString
+            let ext = out.pathExtension.isEmpty ? "png" : out.pathExtension
+            let stem = out.deletingPathExtension
+            let matte = job.seeds.isEmpty
+                ? "\(stem)-matte.\(ext)"
+                : "\(stem)_seed_{seed}-matte.\(ext)"
+            args += ["--matte-output", matte]
+        }
+
+        if job.seeds.isEmpty {
+            args += ["--seed", "\(ctx.seed)"]
+        } else {
+            args += ["--seed"] + job.seeds.map { "\($0)" }
+        }
+
+        if let quantizeArg {
+            args += ["--quantize", "\(quantizeArg)"]
         }
 
         if settings.mlxCacheLimitGB > 0 {

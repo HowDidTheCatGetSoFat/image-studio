@@ -111,6 +111,7 @@ struct ContentView: View {
         if !qwenParams.imagePath.isEmpty { paths.insert(qwenParams.imagePath) }
         paths.formUnion(qwenParams.editImagePaths)
         if !fiboParams.imagePath.isEmpty { paths.insert(fiboParams.imagePath) }
+        if !fiboParams.maskPath.isEmpty { paths.insert(fiboParams.maskPath) }
         return paths
     }
 
@@ -1628,7 +1629,11 @@ struct ContentView: View {
         guard fiboParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = fiboParams.variant // remember variant across sessions
         settings.lastFibo = fiboParams.snapshot() // remember the form across launches
-        settings.recordPromptUse(fiboParams.useStructured
+        // The edit panel writes the instruction into `prompt` and never shows the
+        // Structured/Raw picker, so `useStructured` can still be true there — reading it
+        // would file an unrelated (or empty) scene description into prompt history while
+        // the edit panel offers a history button.
+        settings.recordPromptUse(fiboParams.useStructured && !fiboParams.isEdit
             ? fiboParams.structured.shortDescription
             : fiboParams.prompt)
         let wasIdle = !isAnyStoreRunning

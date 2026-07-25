@@ -27,10 +27,18 @@ final class FiboJob: Identifiable {
     var steps: Int
     var guidance: Double
     var quantize: Int
-    /// Optional init image for img2img. Empty string = pure text-to-image.
+    /// For txt2img variants: an optional init image for img2img (empty = pure
+    /// text-to-image). For ``.fiboEdit``: the REQUIRED source image to edit.
     var imagePath: String
-    /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
+    /// How strongly the init image influences the output (0.05–0.95). Only used for
+    /// img2img on the txt2img variants; FIBO Edit ignores it.
     var imageStrength: Double
+    /// FIBO Edit only: an optional mask for a localized edit (same size as the
+    /// source image). Empty string = edit the whole image.
+    var maskPath: String
+    /// FIBO Edit (RMBG) only: also write the raw grayscale alpha matte next to the
+    /// output image.
+    var emitMatte: Bool
     /// Output subfolder within the global output directory. Empty string = root.
     var board: String
 
@@ -84,6 +92,8 @@ final class FiboJob: Identifiable {
         quantize: Int = 8,
         imagePath: String = "",
         imageStrength: Double = 0.75,
+        maskPath: String = "",
+        emitMatte: Bool = false,
         board: String = "Default",
         createdAt: Date = Date()
     ) {
@@ -100,6 +110,8 @@ final class FiboJob: Identifiable {
         self.quantize = quantize
         self.imagePath = imagePath
         self.imageStrength = imageStrength
+        self.maskPath = maskPath
+        self.emitMatte = emitMatte
         self.board = board
         status = .pending
         log = ""
@@ -113,7 +125,7 @@ extension FiboJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
         case width, height, seed, seeds, steps, guidance, quantize
-        case imagePath, imageStrength, board
+        case imagePath, imageStrength, maskPath, emitMatte, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -134,6 +146,8 @@ extension FiboJob: Codable {
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
+            maskPath: (try? c.decode(String.self, forKey: .maskPath)) ?? "",
+            emitMatte: (try? c.decode(Bool.self, forKey: .emitMatte)) ?? false,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
             createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
         )
@@ -163,6 +177,8 @@ extension FiboJob: Codable {
         try c.encode(quantize, forKey: .quantize)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
+        try c.encode(maskPath, forKey: .maskPath)
+        try c.encode(emitMatte, forKey: .emitMatte)
         try c.encode(board, forKey: .board)
         try c.encode(status, forKey: .status)
         try c.encode(log, forKey: .log)

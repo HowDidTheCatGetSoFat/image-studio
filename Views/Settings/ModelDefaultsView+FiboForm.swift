@@ -19,14 +19,19 @@ extension ModelDefaultsView {
                 quantizePicker(model: model, current: d.quantize)
             }
 
-            Section {
-                widthPicker(model: model, current: d.width)
-                heightPicker(model: model, current: d.height)
-            } header: {
-                Text("Canvas")
-            } footer: {
-                Text("Falls back to the global default size in Generation if not overridden here.")
-                    .font(.caption).foregroundStyle(.tertiary)
+            // The edit variants take their output size from the source image (the
+            // runner passes no --width/--height), so a canvas override here would be a
+            // control that silently does nothing.
+            if !model.isFiboEdit {
+                Section {
+                    widthPicker(model: model, current: d.width)
+                    heightPicker(model: model, current: d.height)
+                } header: {
+                    Text("Canvas")
+                } footer: {
+                    Text("Falls back to the global default size in Generation if not overridden here.")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
             }
 
             Section {
