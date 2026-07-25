@@ -5,6 +5,8 @@ import Foundation
 /// field never silently wipes a saved snapshot. Seed is intentionally not stored.
 struct FiboFormState: Codable {
     var variant: FluxModelVariant = .fibo
+    var useStructured: Bool = true
+    var structured: FiboPrompt = .init()
     var prompt: String = ""
     var negativePrompt: String = ""
     var width: Int = 1024
@@ -22,6 +24,8 @@ struct FiboFormState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let decodedVariant = (try? c.decode(FluxModelVariant.self, forKey: .variant)) ?? .fibo
         variant = decodedVariant.isFibo ? decodedVariant : .fibo
+        useStructured = (try? c.decode(Bool.self, forKey: .useStructured)) ?? true
+        structured = (try? c.decode(FiboPrompt.self, forKey: .structured)) ?? .init()
         prompt = (try? c.decode(String.self, forKey: .prompt)) ?? ""
         negativePrompt = (try? c.decode(String.self, forKey: .negativePrompt)) ?? ""
         width = (try? c.decode(Int.self, forKey: .width)) ?? 1024
@@ -35,13 +39,17 @@ struct FiboFormState: Codable {
     }
 }
 
-/// Observable form state for the FIBO params panel. Shared by both variants
-/// (base + Lite); ``variant`` mirrors the top model picker and drives which
-/// controls (guidance / negative prompt) are shown.
+/// Observable form state for the FIBO params panel. Two prompt modes: a
+/// structured field-by-field editor (``structured``) that emits canonical JSON —
+/// the warm-driver path — and a raw text field (``prompt``) for a pasted JSON
+/// object or a plain description (plain text runs CLI-only via the VLM).
 @Observable
 @MainActor
 final class FiboParamsPanelState {
     var variant: FluxModelVariant = .fibo
+    /// True = the structured editor drives the prompt; false = the raw text field.
+    var useStructured: Bool = true
+    var structured: FiboPrompt = .init()
     var prompt: String = ""
     var negativePrompt: String = ""
     var width: Int = 1024
@@ -60,8 +68,18 @@ final class FiboParamsPanelState {
         variant.isFiboLite
     }
 
+    /// The final prompt string sent to the runner: canonical JSON from the
+    /// structured editor, or the raw field (JSON or plain text). Nil when empty.
+    var resolvedPromptString: String? {
+        if useStructured {
+            return structured.toJSON()
+        }
+        let t = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : prompt
+    }
+
     var canGenerate: Bool {
-        !prompt.trimmingCharacters(in: .whitespaces).isEmpty
+        resolvedPromptString != nil
     }
 
     /// Aligns the form to a newly-picked variant, swapping step/guidance defaults
@@ -79,6 +97,8 @@ final class FiboParamsPanelState {
         // back to the model defaults from Settings → Models.
         if let s = settings.lastFibo {
             variant = s.variant.isFibo ? s.variant : .fibo
+            useStructured = s.useStructured
+            structured = s.structured
             prompt = s.prompt
             negativePrompt = s.negativePrompt
             width = s.width
@@ -106,6 +126,8 @@ final class FiboParamsPanelState {
     func snapshot() -> FiboFormState {
         var s = FiboFormState()
         s.variant = variant
+        s.useStructured = useStructured
+        s.structured = structured
         s.prompt = prompt
         s.negativePrompt = negativePrompt
         s.width = width
@@ -119,19 +141,20 @@ final class FiboParamsPanelState {
         return s
     }
 
-    /// Adopts a generated candidate's resolved prompt when it becomes the img2img
-    /// reference and the prompt box still holds wildcards.
-    func adoptResolvedPromptForImg2Img(at path: String) {
-        guard WildcardExpander.containsWildcards(prompt),
-              let meta = MetadataSidecar.readFibo(for: path) else { return }
-        prompt = meta.prompt
-        negativePrompt = meta.negativePrompt ?? ""
-    }
-
-    /// Replays a completed generation's settings back into the form.
+    /// Replays a completed generation. The sidecar stores the FINAL prompt string;
+    /// a JSON string is loaded back into the structured editor when it parses as a
+    /// FIBO object, otherwise it lands in the raw field.
     func apply(metadata meta: FiboMetadata, newSeed: Bool) {
         variant = meta.resolvedVariant
-        prompt = meta.prompt
+        if let parsed = FiboPrompt(json: meta.prompt) {
+            structured = parsed
+            useStructured = true
+            prompt = ""
+        } else {
+            prompt = meta.prompt
+            useStructured = false
+            structured = .init()
+        }
         negativePrompt = meta.negativePrompt ?? ""
         width = meta.width
         height = meta.height
@@ -146,10 +169,11 @@ final class FiboParamsPanelState {
     }
 
     /// Builds a job. `resolvedPrompt` supplies fully-resolved prompt text for
-    /// wildcard batches; when nil, any wildcards collapse to a single sample.
+    /// wildcard batches (raw mode only); the structured editor emits JSON directly.
     func makeJob(count: Int = 1, resolvedPrompt: (positive: String, negative: String)? = nil) -> FiboJob {
         let finalPrompt = resolvedPrompt?.positive
-            ?? WildcardExpander.expandVariants(prompt, count: 1).first ?? prompt
+            ?? resolvedPromptString
+            ?? prompt
         let finalNegative = resolvedPrompt?.negative
             ?? WildcardExpander.expandVariants(negativePrompt, count: 1).first ?? negativePrompt
         let job = FiboJob(

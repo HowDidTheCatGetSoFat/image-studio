@@ -37,25 +37,39 @@ struct FiboParamsPanelView: View {
     var body: some View {
         SectionContainerView(
             title: "Prompt",
-            info: "FIBO is JSON-native. Paste a structured JSON prompt (short_description, "
-                + "objects, lighting, aesthetics…) to control every field, OR type a plain "
-                + "description and FIBO's VLM structures it for you.\n\n"
-                + "Wildcards: {red|black|white} makes Generate run one job per option "
-                + "(up to 10), in order. Smaller groups cycle; a batch count overrides."
+            info: "FIBO is JSON-native. The Structured editor builds the JSON for you "
+                + "field by field, so generation reuses the warm model (fast). Raw mode "
+                + "takes a pasted JSON object OR a plain description — plain text is sent "
+                + "to the CLI so the FIBO-VLM can structure it, which re-loads the model "
+                + "each time (not warm)."
         ) {
-            VStack(alignment: .leading, spacing: 4) {
-                GrowingPromptField(
-                    text: $params.prompt,
-                    placeholder: "Plain description, or a FIBO JSON prompt…",
-                    label: "Prompt",
-                    hint: "A JSON object (structured) or plain text (VLM-structured)"
-                )
-                if !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Label(promptIsJSON ? "Structured JSON" : "Plain text (VLM will structure)",
-                          systemImage: promptIsJSON ? "curlybraces" : "text.alignleft")
-                        .font(.caption2)
-                        .foregroundStyle(promptIsJSON ? .green : .secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("", selection: $params.useStructured) {
+                    Text("Structured").tag(true)
+                    Text("Raw / plain").tag(false)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                if params.useStructured {
+                    Label("Builds JSON → stays warm", systemImage: "bolt.fill")
+                        .font(.caption2).foregroundStyle(.green)
+                    FiboPromptEditorView(prompt: $params.structured)
+                } else {
+                    GrowingPromptField(
+                        text: $params.prompt,
+                        placeholder: "Paste a FIBO JSON object, or type a plain description…",
+                        label: "Prompt",
+                        hint: "A JSON object (warm) or plain text (VLM-structured, not warm)"
+                    )
+                    if !params.prompt.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Label(promptIsJSON ? "Structured JSON — stays warm" : "Plain text — VLM structures it (not warm)",
+                              systemImage: promptIsJSON ? "curlybraces" : "text.alignleft")
+                            .font(.caption2)
+                            .foregroundStyle(promptIsJSON ? .green : .secondary)
+                    }
+                }
+
                 if !params.isLite {
                     GrowingPromptField(
                         text: $params.negativePrompt,
@@ -67,8 +81,10 @@ struct FiboParamsPanelView: View {
             }
         } accessory: {
             HStack(spacing: 6) {
-                ScenarioGeneratorButton { params.prompt = $0 }
-                PromptHistoryButton { params.prompt = $0 }
+                if !params.useStructured {
+                    ScenarioGeneratorButton { params.prompt = $0 }
+                    PromptHistoryButton { params.prompt = $0 }
+                }
             }
         }
 
@@ -281,7 +297,6 @@ struct FiboParamsPanelView: View {
             let ext = (path as NSString).pathExtension.lowercased()
             guard Self.imageExtensions.contains(ext) else { return false }
             params.imagePath = path
-            params.adoptResolvedPromptForImg2Img(at: path)
             return true
         }, isTargeted: { isImageDropTargeted = $0 })
         .onDrop(of: [.fileURL], isTargeted: $isImageDropTargeted) { providers in
@@ -292,7 +307,6 @@ struct FiboParamsPanelView: View {
                 guard Self.imageExtensions.contains(ext) else { return }
                 DispatchQueue.main.async {
                     self.params.imagePath = url.path
-                    self.params.adoptResolvedPromptForImg2Img(at: url.path)
                 }
             }
             return true

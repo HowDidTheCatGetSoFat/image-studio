@@ -1628,7 +1628,9 @@ struct ContentView: View {
         guard fiboParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = fiboParams.variant // remember variant across sessions
         settings.lastFibo = fiboParams.snapshot() // remember the form across launches
-        settings.recordPromptUse(fiboParams.prompt)
+        settings.recordPromptUse(fiboParams.useStructured
+            ? fiboParams.structured.shortDescription
+            : fiboParams.prompt)
         let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(fiboParams.prompt), 10)
         let jobs: [FiboJob]
