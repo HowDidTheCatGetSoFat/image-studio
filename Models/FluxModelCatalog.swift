@@ -219,7 +219,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// `custom` has an unknown encoder.
     var promptTokenSoftCap: Int? {
         switch self {
-        case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B, .krea2: 512
+        case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B: 512
+        case .krea2: 1024 // krea/Krea-2 qwen3vl tokenizer max_length=1024
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
         case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
