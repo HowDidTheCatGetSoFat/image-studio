@@ -72,6 +72,15 @@ final class ParamsPanelState {
         prompt = settings.lastPrompt
     }
 
+    /// Re-reads the memory settings for the picked model. Called just before a job is
+    /// built so a Settings edit lands on this run rather than only after a relaunch,
+    /// the same contract the other families use.
+    func applyMemoryDefaults(from settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: model)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
+    }
+
     /// When a generated candidate becomes the img2img reference while the
     /// prompt box still holds wildcards, adopt that candidate's resolved
     /// prompt so refinement varies the exact base (and collapses to one job)

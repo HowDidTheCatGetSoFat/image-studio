@@ -1522,6 +1522,9 @@ struct ContentView: View {
             settings.lastLoras = params.loras
             settings.lastModel = params.model
             settings.lastQuantize = params.quantize
+            // Low RAM and tiled decode live in Settings -> Models; read them now so an
+            // edit applies to this run rather than only after a relaunch.
+            params.applyMemoryDefaults(from: settings)
             let wasIdle = !isAnyStoreRunning
             let jobs = fluxJobs(count: count)
             for job in jobs {
