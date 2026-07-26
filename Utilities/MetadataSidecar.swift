@@ -60,6 +60,7 @@ nonisolated struct GenerationMetadata: Codable {
             vaeTileSize: job.vaeTileSize,
             imagePath: job.imagePath,
             imageStrength: job.imageStrength,
+            editImagePaths: job.isEditMode && !job.editImagePaths.isEmpty ? job.editImagePaths : nil,
             loras: job.loras,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
@@ -88,6 +89,9 @@ nonisolated struct GenerationMetadata: Codable {
     var vaeTileSize: Int?
     var imagePath: String
     var imageStrength: Double
+    /// Edit mode's reference images, in order. Optional so older sidecars decode,
+    /// and absent for plain text-to-image.
+    var editImagePaths: [String]?
     var loras: [LoraEntry]
     var board: String?
     var generatedAt: Date

@@ -120,12 +120,73 @@ struct ImageMetadataPanel: View {
                 if !enabledLoras.isEmpty {
                     loraField
                 }
+                if !info.details.isEmpty {
+                    detailRows
+                }
+                if !info.inputImages.isEmpty {
+                    inputImagesRow
+                }
             }
             Spacer(minLength: 0)
             copySettingsButton
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    /// What shaped this image beyond the common fields: control types and strengths,
+    /// sampler, precision, memory settings. Only what actually applied to the run, so
+    /// nothing here is a setting that did nothing.
+    private var detailRows: some View {
+        // Adaptive grid rather than a fixed row: the number of details varies by
+        // family and by what was actually used, so they wrap instead of overflowing.
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 120), spacing: 4, alignment: .leading)],
+            alignment: .leading,
+            spacing: 4
+        ) {
+            ForEach(info.details, id: \.self) { detail in
+                HStack(spacing: 4) {
+                    Text(detail.label).font(.caption2).foregroundStyle(.tertiary)
+                    Text(detail.value).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 5))
+            }
+        }
+    }
+
+    /// The images that went IN: a ControlNet hint, edit references, a mask. Shown as
+    /// thumbnails because recognising the input at a glance is the point; hovering
+    /// gives the full view, and the filename is there for the ones that look alike.
+    private var inputImagesRow: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Inputs").font(.caption2).foregroundStyle(.tertiary)
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(info.inputImages, id: \.self) { input in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let image = NSImage(contentsOfFile: input.path) {
+                            Image(nsImage: image)
+                                .resizable().aspectRatio(contentMode: .fill)
+                                .frame(width: 44, height: 44)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .thumbnailHoverPreview(imagePath: input.path)
+                        } else {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(.quaternary)
+                                .frame(width: 44, height: 44)
+                                .overlay(Image(systemName: "questionmark").font(.caption2).foregroundStyle(.tertiary))
+                                .help("\(input.path) — file no longer there")
+                        }
+                        Text(input.label)
+                            .font(.system(size: 9)).foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .frame(width: 44, alignment: .leading)
+                    }
+                    .help(URL(fileURLWithPath: input.path).lastPathComponent)
+                }
+            }
+        }
     }
 
     private var copySettingsButton: some View {
