@@ -9,9 +9,7 @@ import Foundation
 @MainActor
 final class SeedVR2JobStore {
     private static let appSupportURL: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("MLXBits Image Studio", isDirectory: true)
+        AppPaths.applicationSupport
     }()
 
     private static let jobsURL: URL = appSupportURL.appendingPathComponent("seedvr2-jobs.json")

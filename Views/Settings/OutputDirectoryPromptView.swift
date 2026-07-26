@@ -13,7 +13,7 @@ struct OutputDirectoryPromptView: View {
                 .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 6) {
-                Text("Where should MLXBits Image Studio save your images?")
+                Text("Where should \(AppPaths.displayName) save your images?")
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
@@ -54,13 +54,13 @@ struct OutputDirectoryPromptView: View {
                 Button("Skip for Now") {
                     // Use a safe non-iCloud default so the app is functional
                     let home = NSHomeDirectory()
-                    settings.outputDir = "\(home)/MLXBits Image Studio"
+                    settings.outputDir = "\(home)/\(AppPaths.displayName)"
                     isPresented = false
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Skip folder selection")
-                .accessibilityHint("Saves to ~/MLXBits Image Studio — not inside Pictures or Documents")
+                .accessibilityHint("Saves to your home folder, outside Pictures and Documents")
 
                 Button("Done") {
                     isPresented = false

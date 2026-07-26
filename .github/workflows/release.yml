@@ -17,9 +17,9 @@ jobs:
     runs-on: macos-26
     env:
       SCHEME: "MLXBits Image Studio"
-      APP_NAME: "MLXBits Image Studio"
+      APP_NAME: "Image Studio CV"
       PROJECT: "MLXBits Image Studio.xcodeproj"
-      GH_REPO: "MLXBits/image-studio"
+      GH_REPO: "HowDidTheCatGetSoFat/image-studio"
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
 
@@ -31,11 +31,17 @@ jobs:
 
       - name: Derive version from tag
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          # Tags carry a fork marker (v1.2.3-HDTCGSF) so they can never be mistaken
+          # for upstream's. CFBundleShortVersionString is specified as up to three
+          # integers, so the marker rides the tag, the DMG name and the release title,
+          # while the build itself gets the numeric part alone.
+          FULL="${GITHUB_REF_NAME#v}"
+          VERSION="${FULL%%-*}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_NAME=$FULL" >> "$GITHUB_ENV"
           echo "TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
-          echo "Releasing $GITHUB_REF_NAME (version $VERSION, build $(git rev-list --count HEAD))"
+          echo "Releasing $GITHUB_REF_NAME (bundle version $VERSION, build $(git rev-list --count HEAD))"
 
       - name: Import Developer ID signing certificate
         env:
@@ -109,7 +115,7 @@ jobs:
 
       - name: Create DMG
         run: |
-          DMG_PATH="build/${APP_NAME// /_}_${VERSION}.dmg"
+          DMG_PATH="build/${APP_NAME// /_}_${RELEASE_NAME}.dmg"
           echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
 
           STAGING="build/dmg_staging"

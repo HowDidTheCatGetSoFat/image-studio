@@ -172,9 +172,7 @@ class AppSettings {
     static let promptHistoryCap = 200
 
     static let appSupportURL: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("MLXBits Image Studio", isDirectory: true)
+        AppPaths.applicationSupport
     }()
 
     private static let settingsURL: URL = appSupportURL.appendingPathComponent("settings.json")

@@ -51,8 +51,7 @@ nonisolated enum MfluxInstaller {
     /// out of the user's own tool directory so an mflux they installed themselves is
     /// never overwritten and stays selectable alongside these.
     static var backendsRoot: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MLXBits Image Studio", isDirectory: true)
+        AppPaths.applicationSupport
             .appendingPathComponent("backends", isDirectory: true)
     }
 
