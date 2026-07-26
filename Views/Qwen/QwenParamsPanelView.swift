@@ -15,7 +15,6 @@ struct QwenParamsPanelView: View {
     @Environment(LoraLibraryStore.self) private var loraLibrary
 
     @State private var isImageDropTargeted: Bool = false
-    @State private var isEditDropTargeted: Bool = false
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
@@ -68,13 +67,16 @@ struct QwenParamsPanelView: View {
         SectionContainerView(
             title: params.isEditVariant ? "Reference Images" : "Image Input",
             info: params.isEditVariant
-                ? "One or more reference images to edit. Drag here or click to add; drag rows "
-                + "to reorder. Qwen-Image Edit conditions the generation on these images."
+                ? "One or more reference images to edit. Drag here or click to add; the "
+                + "arrows reorder them. Qwen-Image Edit conditions the generation on these images."
                 : "Optional reference image for image-to-image generation. Drag an image "
                 + "here or click to browse. Higher strength = closer to the original image."
         ) {
             if params.isEditVariant {
-                editImagesSection
+                ReferenceImagesField(
+                    paths: $params.editImagePaths,
+                    pasteFilePrefix: "pasted-qwen-edit"
+                )
             } else {
                 img2ImgSection
             }
@@ -274,115 +276,11 @@ struct QwenParamsPanelView: View {
         .dropHighlight(isImageDropTargeted)
     }
 
-    // MARK: - Multi-image edit (edit variant)
-
-    private var editImagesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !params.editImagePaths.isEmpty {
-                HStack(spacing: 4) {
-                    Spacer()
-                    Button { params.editImagePaths = [] } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove all images")
-                }
-
-                VStack(spacing: 4) {
-                    ForEach(Array(params.editImagePaths.enumerated()), id: \.offset) { idx, path in
-                        editImageRow(path: path, index: idx)
-                    }
-                    .onMove { from, to in params.editImagePaths.move(fromOffsets: from, toOffset: to) }
-                }
-            }
-
-            // Empty: the whole area is a drop zone. Once there are images, the list
-            // itself is the drop target, so this shrinks back to a compact Add button.
-            if params.editImagePaths.isEmpty {
-                ImageDropZone(
-                    title: "Drop reference images here",
-                    subtitle: "several can be dropped at once · or click to browse",
-                    isTargeted: isEditDropTargeted,
-                    onBrowse: browseEditImages,
-                    canPaste: clipboardMonitor.hasImage,
-                    onPaste: pasteEditImage
-                )
-            } else {
-                HStack(spacing: 6) {
-                    Button { browseEditImages() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Add Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Add reference image")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteEditImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard")
-                    }
-                }
-            }
-        }
-        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isEditDropTargeted, allowsMultiple: true) { paths in
-            for path in paths where !params.editImagePaths.contains(path) {
-                params.editImagePaths.append(path)
-            }
-        }
-        .dropHighlight(isEditDropTargeted)
-    }
-
-    private func editImageRow(path: String, index: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.caption).foregroundStyle(.tertiary)
-                .help("Drag to reorder")
-            if let img = NSImage(contentsOfFile: path) {
-                Image(nsImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 36, height: 36)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .thumbnailHoverPreview(imagePath: path)
-            }
-            Text(URL(fileURLWithPath: path).lastPathComponent)
-                .font(.caption).lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                params.editImagePaths.remove(at: index)
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove image")
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 6))
-    }
-
     // MARK: - Image helpers
 
     private func pasteImage() {
         guard let path = imagePathFromPasteboard(tempPrefix: "pasted-qwen") else { return }
         params.imagePath = path
-    }
-
-    private func pasteEditImage() {
-        guard let path = imagePathFromPasteboard(tempPrefix: "pasted-qwen-edit") else { return }
-        if !params.editImagePaths.contains(path) { params.editImagePaths.append(path) }
     }
 
     private func imagePathFromPasteboard(tempPrefix: String) -> String? {
@@ -412,16 +310,4 @@ struct QwenParamsPanelView: View {
         }
     }
 
-    private func browseEditImages() {
-        let panel = NSOpenPanel()
-        panel.allowsOtherFileTypes = true
-        panel.allowsMultipleSelection = true
-        panel.title = "Select Images"
-        if panel.runModal() == .OK {
-            let valid = panel.urls.filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
-            for url in valid where !params.editImagePaths.contains(url.path) {
-                params.editImagePaths.append(url.path)
-            }
-        }
-    }
 }

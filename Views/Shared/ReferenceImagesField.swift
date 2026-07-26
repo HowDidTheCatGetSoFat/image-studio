@@ -1,17 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// An ordered list of reference images for the multi-image edit models.
+/// An ordered list of reference images for the multi-image edit models (FLUX.2 Edit,
+/// Qwen-Image Edit, Mage Flow Edit).
 ///
-/// Order is meaningful to those models — the primary subject goes first — so rows can
-/// be dragged to reorder, and the drop handler resolves providers by index rather than
-/// by whichever loads first. Empty, the whole area is a drop zone; once it holds
-/// something the list itself is the drop target, so it shrinks to a compact Add button.
+/// Order is meaningful to those models — the primary subject goes first — so each row
+/// shows its position and can be moved with explicit controls; `.onMove` is inert
+/// outside a `List`, and these rows live in a `VStack` inside a scrolling params
+/// panel. The drop handler resolves providers by index rather than by whichever loads
+/// first, so a multi-file drop keeps the order it was dropped in. Empty, the whole
+/// area is a drop zone; once it holds something the list itself is the drop target,
+/// so it shrinks to a compact Add button.
 struct ReferenceImagesField: View {
     static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "webp"]
 
     @Binding var paths: [String]
     var dropTitle: String = "Drop reference images here"
+    /// Filename stem for images pasted as raw bitmaps, so each family's temp files
+    /// stay identifiable.
+    var pasteFilePrefix: String = "pasted-reference"
 
     @State private var isTargeted: Bool = false
     @StateObject private var clipboardMonitor =
@@ -32,7 +39,6 @@ struct ReferenceImagesField: View {
                     ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
                         row(path: path, index: index)
                     }
-                    .onMove { from, to in paths.move(fromOffsets: from, toOffset: to) }
                 }
             }
 
@@ -63,7 +69,9 @@ struct ReferenceImagesField: View {
                                 .padding(.vertical, 6).padding(.horizontal, 4)
                         }
                         .buttonStyle(.bordered).controlSize(.small)
+                        .keyboardShortcut("v", modifiers: .command)
                         .accessibilityLabel("Paste image from clipboard")
+                        .help("Paste image from clipboard (⌘V)")
                     }
                 }
             }
@@ -92,12 +100,35 @@ struct ReferenceImagesField: View {
             Text(URL(fileURLWithPath: path).lastPathComponent)
                 .font(.caption).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { paths.removeAll { $0 == path } } label: {
+            Button { move(from: index, by: -1) } label: {
+                Image(systemName: "chevron.up").font(.caption2)
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .disabled(index == 0)
+            .accessibilityLabel("Move earlier")
+            .help("Move earlier")
+            Button { move(from: index, by: 1) } label: {
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .disabled(index == paths.count - 1)
+            .accessibilityLabel("Move later")
+            .help("Move later")
+            Button { paths.remove(at: index) } label: {
                 Image(systemName: "xmark.circle.fill").font(.caption).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(URL(fileURLWithPath: path).lastPathComponent)")
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func move(from index: Int, by offset: Int) {
+        let target = index + offset
+        guard paths.indices.contains(index), paths.indices.contains(target) else { return }
+        paths.swapAt(index, target)
     }
 
     private func browse() {
@@ -114,17 +145,18 @@ struct ReferenceImagesField: View {
     private func paste() {
         let pb = NSPasteboard.general
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-            for url in urls where Self.imageExtensions.contains(url.pathExtension.lowercased()) {
-                if !paths.contains(url.path) { paths.append(url.path) }
+            let valid = urls.filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
+            if !valid.isEmpty {
+                for url in valid where !paths.contains(url.path) { paths.append(url.path) }
+                return
             }
-            return
         }
         guard let image = NSImage(pasteboard: pb),
               let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]) else { return }
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pasted-reference-\(Int(Date().timeIntervalSince1970)).png")
+            .appendingPathComponent("\(pasteFilePrefix)-\(Int(Date().timeIntervalSince1970)).png")
         try? png.write(to: tmp)
         paths.append(tmp.path)
     }
