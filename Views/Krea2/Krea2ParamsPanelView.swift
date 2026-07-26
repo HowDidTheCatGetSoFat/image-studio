@@ -371,14 +371,9 @@ struct Krea2ParamsPanelView: View {
             return
         }
         // Fall back to raw image data — save to a temp PNG.
-        guard let image = NSImage(pasteboard: pb) else { return }
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pasted-krea2-\(Int(Date().timeIntervalSince1970)).png")
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: tmp)
-        params.imagePath = tmp.path
+        guard let image = NSImage(pasteboard: pb),
+              let saved = PastedImage.save(image, prefix: "pasted-krea2") else { return }
+        params.imagePath = saved
     }
 
     private func browseImage() {

@@ -152,12 +152,7 @@ struct ReferenceImagesField: View {
             }
         }
         guard let image = NSImage(pasteboard: pb),
-              let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else { return }
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(pasteFilePrefix)-\(Int(Date().timeIntervalSince1970)).png")
-        try? png.write(to: tmp)
-        paths.append(tmp.path)
+              let path = PastedImage.save(image, prefix: pasteFilePrefix) else { return }
+        paths.append(path)
     }
 }

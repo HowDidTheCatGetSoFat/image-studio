@@ -290,13 +290,7 @@ struct QwenParamsPanelView: View {
             return url.path
         }
         guard let image = NSImage(pasteboard: pb) else { return nil }
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(tempPrefix)-\(Int(Date().timeIntervalSince1970)).png")
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else { return nil }
-        try? png.write(to: tmp)
-        return tmp.path
+        return PastedImage.save(image, prefix: tempPrefix)
     }
 
     private func browseImage() {

@@ -83,14 +83,9 @@ struct HintImageWell: View {
             path = url.path
             return
         }
-        guard let image = NSImage(pasteboard: pb) else { return }
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pasted-control-\(Int(Date().timeIntervalSince1970)).png")
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: tmp)
-        path = tmp.path
+        guard let image = NSImage(pasteboard: pb),
+              let saved = PastedImage.save(image, prefix: "pasted-control") else { return }
+        path = saved
     }
 
     private func browse() {
