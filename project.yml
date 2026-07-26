@@ -15,7 +15,8 @@ settings:
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.6.2"
+    # Our own version line starts at 1.0.0; upstream numbering stays theirs.
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
   configs:
     # Team only on Release so Debug builds stay unsigned/adhoc and don't
