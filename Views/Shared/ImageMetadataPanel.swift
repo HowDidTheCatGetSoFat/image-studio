@@ -1,4 +1,27 @@
+import AppKit
 import SwiftUI
+
+/// Small decodes for the input wells, kept across redraws. `body` runs often and the
+/// inputs are frequently phone-sized photographs, so decoding them at full size there
+/// costs far more than the 44pt well can show.
+@MainActor
+private enum InputThumbnailCache {
+    private static var entries: [String: NSImage] = [:]
+
+    static func image(at path: String) -> NSImage? {
+        if let hit = entries[path] { return hit }
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 176, // 44pt at 4x, enough for any display
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = NSImage(cgImage: cg, size: .zero)
+        entries[path] = image
+        return image
+    }
+}
 
 private enum PromptFullHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
@@ -165,7 +188,10 @@ struct ImageMetadataPanel: View {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(info.inputImages, id: \.self) { input in
                     VStack(alignment: .leading, spacing: 2) {
-                        if let image = NSImage(contentsOfFile: input.path) {
+                        // A 44pt well does not need a full-resolution decode, and this
+                        // runs inside `body`: a panel showing four 4032x3024 references
+                        // would decode all of them again on every redraw.
+                        if let image = InputThumbnailCache.image(at: input.path) {
                             Image(nsImage: image)
                                 .resizable().aspectRatio(contentMode: .fill)
                                 .frame(width: 44, height: 44)

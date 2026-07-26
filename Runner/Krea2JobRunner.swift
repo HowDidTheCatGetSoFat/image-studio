@@ -19,6 +19,12 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     static let outputPrefix = "krea2"
     static let encodingLabel = "Generating"
 
+    /// The Krea 2 uncensor strength from Settings, where 1.0 means off. Read straight
+    /// from UserDefaults: it is an @AppStorage value and the runner has no view.
+    private static func uncensorSetting() -> Double {
+        UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
+    }
+
     static func binaryName(job: Krea2Job) -> String {
         job.hasControls ? "mflux-generate-krea2-controlnet" : "mflux-generate-krea2"
     }
@@ -68,17 +74,11 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     /// Driver eligibility + request. Every Krea 2 job qualifies (no edit or
     /// low-RAM modes); model resolution mirrors buildArgs.
     static func driverRequest(job: Krea2Job, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        // The --krea2-uncensor bypass rescales model weights at construction time, so it
-        // cannot ride the warm shared driver (which would reuse the unmodified weights).
-        // Fall back to the CLI path (buildArgs wires --krea2-uncensor) whenever it is engaged.
-        let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
-        // Depth ControlNet has no warm-driver path (the driver builds plain t2i Krea2),
-        // and uncensor rescales weights at construction — both force the CLI.
-        // Uncensor rescales weights at construction, so it still forces the CLI; the
-        // depth ControlNet no longer does — the driver builds Krea2Depth when the
-        // request carries controls, and iterating a control is exactly where
-        // reloading a 27 GB model every run was worst.
-        guard uncensor == 1.0 else { return nil }
+        // Uncensor rescales weights at construction, so it cannot ride a resident model
+        // and forces the CLI path. The depth ControlNet no longer does: the driver
+        // builds Krea2Depth when the request carries controls, and iterating a control
+        // is exactly where reloading a 27 GB model every run hurt most.
+        guard uncensorSetting() == 1.0 else { return nil }
         // The checkpoint is required by that model and has no default.
         guard !job.hasControls || settings.krea2DepthControlnetResolved else { return nil }
         var model = FluxModelVariant.krea2.mfluxModelID
@@ -164,7 +164,7 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         // (fork feature --krea2-uncensor). 1.0 = off; ~6.0 neutralises the refusal.
         // Guarded like every other fork-only flag: published mflux is getting Krea 2
         // without this, and an unknown flag kills the whole run at argparse.
-        let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
+        let uncensor = uncensorSetting()
         if uncensor != 1.0, settings.acceptsFlag("--krea2-uncensor") {
             args += ["--krea2-uncensor", String(format: "%.2f", uncensor)]
         }

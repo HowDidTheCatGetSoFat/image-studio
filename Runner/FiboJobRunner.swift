@@ -130,7 +130,7 @@ enum FiboRunnerSpec: JobRunnerSpec {
             ? [DriverOutput(
                 seed: ctx.seed,
                 path: ctx.outputFile,
-                mattePath: mattePath(for: ctx.outputFile, job: job)
+                mattePath: mattePath(for: ctx.outputFile, job: job),
             )]
             : RunnerSupport.expandedPaths(from: ctx.outputFile, seeds: job.seeds)
             .map { DriverOutput(seed: $0.seed, path: $0.path, mattePath: mattePath(for: $0.path, job: job)) }

@@ -2,10 +2,11 @@ import SwiftUI
 
 // MARK: - FIBO per-model form body
 //
-// FIBO (Bria) is JSON-native text-to-image with base + distilled Lite variants.
-// It exposes steps, guidance (only for the guided base variant), quantize, and
-// canvas. FIBO Lite runs at guidance 1.0, so its guidance row is omitted. FIBO
-// takes no LoRA.
+// FIBO (Bria) is JSON-native, with base + distilled Lite variants for text-to-image
+// and the RMBG edit variant. It exposes steps, guidance (only for the guided base
+// variant), quantize, canvas, the memory escape hatches, and the edit variant's output
+// scale and matte output. FIBO Lite runs at guidance 1.0, so its guidance row is
+// omitted. FIBO takes no LoRA.
 
 extension ModelDefaultsView {
     func fiboFormContent(model: FluxModelVariant) -> some View {

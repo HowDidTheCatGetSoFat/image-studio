@@ -22,7 +22,7 @@ struct ReferenceImagesField: View {
 
     @State private var isTargeted: Bool = false
     @StateObject private var clipboardMonitor =
-        ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
+        ClipboardImageMonitor(imageExtensions: ReferenceImagesField.imageExtensions)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

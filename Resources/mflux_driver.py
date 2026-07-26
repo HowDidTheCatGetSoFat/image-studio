@@ -755,7 +755,15 @@ def _fibo_edit_json_prompt(warm, req, prompt):
         mask_image = Image.open(mask_path).convert("L")
         if mask_image.size != image.size:
             raise ValueError("Mask and image must have the same size.")
-        image = FiboEditUtil._composite_mask_on_image(mask=mask_image, image=image)
+        # mflux's own helper when it is there, so a change on their side reaches us.
+        # It is private, though, and a masked edit failing outright over a rename is a
+        # worse outcome than doing the same two-line composite here.
+        compositor = getattr(FiboEditUtil, "_composite_mask_on_image", None)
+        if compositor is not None:
+            image = compositor(mask=mask_image, image=image)
+        else:
+            gray = Image.new("RGB", image.size, (128, 128, 128))
+            image = Image.composite(gray, image.convert("RGB"), mask_image.convert("L"))
 
     structured = _fibo_vlm(warm, req).edit(
         image=image,

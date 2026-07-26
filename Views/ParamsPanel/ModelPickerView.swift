@@ -277,10 +277,6 @@ struct ModelPickerView: View {
         )
     }
 
-    /// A menu row that selects `value` and shows a checkmark when active.
-
-    /// A precision menu row that selects `value` and shows a checkmark when active.
-
     // MARK: - Estimate pills (inline, beside the selector)
 
     @ViewBuilder

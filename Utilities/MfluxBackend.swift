@@ -84,7 +84,10 @@ nonisolated struct MfluxBackend: Identifiable, Hashable {
         }
 
         var found = Set<String>()
-        let pattern = try? NSRegularExpression(pattern: #""(--[a-z0-9][a-z0-9-]*)""#)
+        // Both quote styles: mflux is almost entirely double-quoted, but not entirely,
+        // and a flag written the other way would read back as unsupported. Today that
+        // is `--stepwise-image-output-dir`, which every generation sends.
+        let pattern = try? NSRegularExpression(pattern: #"["'](--[a-z0-9][a-z0-9-]*)["']"#)
         for url in sources {
             guard let text = try? String(contentsOf: url, encoding: .utf8), let pattern else { continue }
             let range = NSRange(text.startIndex ..< text.endIndex, in: text)

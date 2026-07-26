@@ -31,6 +31,9 @@ struct SettingsView: View {
     @State private var selectedTab: SettingsTab = .generation
     @State private var showingOutputDirPrompt: Bool = false
     @State private var mfluxSetupPhase: SetupPhase = .idle
+    /// Which distribution the last install attempt was for, so Retry repeats that
+    /// choice instead of quietly substituting another one.
+    @State private var mfluxSetupDistribution: MfluxInstaller.Distribution = .fork
     @State private var loraFamily: ModelFamily = .flux
     @State private var loraTabMode: LoraTabMode = .library
     @State private var hfTokenDraft: String = ""
@@ -199,7 +202,7 @@ struct SettingsView: View {
             case let .failed(msg):
                 HStack(spacing: 8) {
                     Text(msg).font(.caption).foregroundStyle(.red).lineLimit(2)
-                    Button("Retry") { Task { await installMflux(.fork) } }
+                    Button("Retry") { Task { await installMflux(mfluxSetupDistribution) } }
                         .buttonStyle(.bordered).controlSize(.small)
                 }
             }
@@ -245,7 +248,7 @@ struct SettingsView: View {
     /// found" once a job is already queued.
     @ViewBuilder
     private func backendCapabilities(_ s: AppSettings) -> some View {
-        if let backend = s.backend {
+        if s.backend != nil {
             let families: [(String, FluxModelVariant)] = [
                 ("FLUX.2", .flux2Klein9B), ("Ideogram 4", .ideogram4), ("Krea 2", .krea2),
                 ("Z-Image", .zimageTurbo), ("Mage Flow", .mageFlowTurbo),
@@ -503,6 +506,7 @@ struct SettingsView: View {
 
     @MainActor
     private func installMflux(_ distribution: MfluxInstaller.Distribution) async {
+        mfluxSetupDistribution = distribution
         mfluxSetupPhase = .installing
         do {
             settings.mfluxBinaryDir = try await MfluxInstaller.install(distribution)
