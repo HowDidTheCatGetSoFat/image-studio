@@ -4,9 +4,9 @@ Runs inside the mflux tool venv (interpreter discovered from the
 mflux-generate-flux2 shim's shebang) and keeps one model resident between
 jobs so back-to-back generations skip the model load. Supports the flux2,
 krea2, ideogram4, z_image, mage_flow, qwen, and fibo families (one warm model
-at a time, fingerprint-keyed). Qwen is txt2img-only here; the multi-image edit
-variant runs CLI-only. FIBO is warm only for valid-JSON prompts; a plain-text
-prompt needs the CLI's VLM to structure it, so the runner sends those CLI-only.
+at a time, fingerprint-keyed), including their edit and ControlNet variants.
+FIBO runs its companion VLM in here as well, resident alongside the model, so
+plain-text prompts and plain-language edit instructions stay warm too.
 
 Protocol: newline-delimited JSON. Requests on stdin (hello, generate, cancel,
 unload, ping, quit); events on the *original* stdout (ready, loading, loaded,
@@ -319,12 +319,17 @@ def _construct_model(req):
 
         return QwenImage(model_config=ModelConfig.qwen_image(), model_path=req["model"], **kwargs)
     if family == "fibo":
+        # FIBO takes no LoRA. Base vs Lite vs the edit checkpoints from
+        # model_variant_raw. The edit variants are their own class and configs, so
+        # they are resolved first — "fibo-edit-rmbg" must not fall through to base.
+        variant = req.get("model_variant_raw", "fibo")
+        if "edit" in variant:
+            from mflux.models.fibo.variants.edit.fibo_edit import FIBOEdit
+
+            config = ModelConfig.fibo_edit_rmbg() if "rmbg" in variant else ModelConfig.fibo_edit()
+            return FIBOEdit(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
         from mflux.models.fibo.variants.txt2img.fibo import FIBO
 
-        # FIBO takes no LoRA. Base vs Lite from model_variant_raw. Only reachable
-        # with a valid-JSON prompt (plain text needs the CLI's VLM, so the runner
-        # sends those down the CLI path instead).
-        variant = req.get("model_variant_raw", "fibo")
         config = ModelConfig.fibo_lite() if "lite" in variant else ModelConfig.fibo()
         return FIBO(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     raise RuntimeError(f"unknown family: {family}")
@@ -536,8 +541,25 @@ def _generate_kwargs(req, seed, prompt):
             "scheduler": "mage_flow",
         }
     if family == "fibo":
-        # FIBO txt2img: the prompt is a valid JSON object (plain text is CLI-only,
-        # since it needs the VLM). generate_image forces guidance 1.0 for Lite.
+        if _is_fibo_edit(req):
+            # Sized from the source image, exactly as the CLI resolves "--width 0.5x"
+            # against it. The edit pipeline has no img2img strength: the image is the
+            # conditioning, and the optional mask marks where the edit may land.
+            width, height = _fibo_edit_dimensions(req)
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_path": req["image_path"],
+                "mask_path": req.get("mask_path"),
+                "num_inference_steps": req["steps"],
+                "height": height,
+                "width": width,
+                "guidance": req.get("guidance", 1.0),
+                "scheduler": "flow_match_euler_discrete",
+                "negative_prompt": req.get("negative_prompt"),
+            }
+        # FIBO txt2img: the prompt is a valid JSON object (plain text is structured
+        # by the resident VLM first). generate_image forces guidance 1.0 for Lite.
         return {
             "seed": seed,
             "prompt": prompt,
@@ -563,6 +585,46 @@ def _generate_kwargs(req, seed, prompt):
     }
 
 
+def _is_fibo_edit(req):
+    return "edit" in req.get("model_variant_raw", "")
+
+
+def _is_fibo_edit_rmbg(req):
+    return "rmbg" in req.get("model_variant_raw", "")
+
+
+def _fibo_edit_dimensions(req):
+    """Output size for an edit run. The app sends a fraction of the source (or
+    nothing for full size); mflux's own resolver turns that into pixels, snapped
+    the same way the CLI does, so both paths render at identical dimensions."""
+    from mflux.utils.dimension_resolver import DimensionResolver
+    from mflux.utils.scale_factor import ScaleFactor
+
+    scale = req.get("edit_scale")
+    width = ScaleFactor(value=scale) if scale else ScaleFactor(value=1)
+    # Height stays at the "auto" scale of 1 exactly as the CLI leaves it, which the
+    # resolver reads as "follow the width's scale" and keeps the aspect exact.
+    return DimensionResolver.resolve(
+        width=width,
+        height=ScaleFactor(value=1),
+        reference_image_path=req["image_path"],
+    )
+
+
+def _fibo_vlm(warm, req):
+    """The FIBO-VLM, kept RESIDENT on the warm model. The CLI builds and drops one
+    per run (~8 GB each time); here the first run pays that load and every later
+    prompt reuses it."""
+    vlm = getattr(warm, "fibo_vlm", None)
+    if vlm is None:
+        from mflux.models.fibo_vlm.model.fibo_vlm import FiboVLM
+
+        emit({"event": "loading", "what": "fibo-vlm"})
+        vlm = FiboVLM(quantize=req.get("quantize"))
+        warm.fibo_vlm = vlm
+    return vlm
+
+
 def _fibo_json_prompt(warm, req, prompt):
     """FIBO's encoder needs valid JSON. A JSON prompt passes through; a plain-text
     prompt is structured by the FIBO-VLM — kept RESIDENT on the warm model (and the
@@ -585,16 +647,78 @@ def _fibo_json_prompt(warm, req, prompt):
     if prompt in cache:
         return cache[prompt]
 
-    vlm = getattr(warm, "fibo_vlm", None)
-    if vlm is None:
-        from mflux.models.fibo_vlm.model.fibo_vlm import FiboVLM
-
-        emit({"event": "loading", "what": "fibo-vlm"})
-        vlm = FiboVLM(quantize=req.get("quantize"))
-        warm.fibo_vlm = vlm
-    structured = vlm.generate(prompt=prompt, seed=42)
+    structured = _fibo_vlm(warm, req).generate(prompt=prompt, seed=42)
     cache[prompt] = structured
     return structured
+
+
+def _fibo_edit_json_prompt(warm, req, prompt):
+    """The edit models take a JSON prompt carrying an `edit_instruction`, mirroring
+    the CLI's resolution: an empty instruction falls back to RMBG's built-in matte
+    prompt, JSON is used as-is, and plain language is structured by the VLM AGAINST
+    the source image. The structured result is cached per (instruction, image, mask)
+    so re-running the same edit at another seed or scale skips the VLM entirely."""
+    from mflux.models.fibo.variants.edit.util import (
+        FIBO_EDIT_RMBG_DEFAULT_JSON_PROMPT,
+        FiboEditUtil,
+    )
+
+    text = (prompt or "").strip()
+    if not text:
+        if not _is_fibo_edit_rmbg(req):
+            raise ValueError("FIBO Edit needs an edit instruction.")
+        return FiboEditUtil.ensure_edit_instruction(FIBO_EDIT_RMBG_DEFAULT_JSON_PROMPT)
+
+    try:
+        return FiboEditUtil.ensure_edit_instruction(text)
+    except (TypeError, ValueError):
+        pass  # plain language, so the VLM has to structure it
+
+    mask_path = req.get("mask_path")
+    key = (text, req["image_path"], mask_path)
+    cache = getattr(warm, "fibo_edit_json_cache", None)
+    if cache is None:
+        cache = {}
+        warm.fibo_edit_json_cache = cache
+    if key in cache:
+        return cache[key]
+
+    from PIL import Image
+
+    from mflux.utils.image_util import ImageUtil
+
+    image = ImageUtil.load_image(req["image_path"])
+    if mask_path:
+        mask_image = Image.open(mask_path).convert("L")
+        if mask_image.size != image.size:
+            raise ValueError("Mask and image must have the same size.")
+        image = FiboEditUtil._composite_mask_on_image(mask=mask_image, image=image)
+
+    structured = _fibo_vlm(warm, req).edit(
+        image=image,
+        edit_instruction=text,
+        use_mask=mask_path is not None,
+        seed=42,
+    )
+    cache[key] = structured
+    return structured
+
+
+def _save_generated(req, image, out):
+    """Writes one finished image. RMBG's model output is an alpha matte, so the
+    saved image is the source RGB with that matte as its alpha, and the raw matte
+    goes to its own file when asked for — the same two artifacts the CLI writes."""
+    from mflux.utils.image_util import ImageUtil
+
+    if req.get("family") == "fibo" and _is_fibo_edit_rmbg(req):
+        from mflux.models.fibo.variants.edit.util import FiboEditUtil
+
+        rgba = FiboEditUtil.build_rgba_composite_image(req["image_path"], image.image)
+        image.save_with_image(path=out["path"], pixel_image=rgba, export_json_metadata=False)
+        if out.get("matte_path"):
+            image.save(path=out["matte_path"], export_json_metadata=False)
+        return
+    ImageUtil.save_image(image=image, path=out["path"], export_json_metadata=False)
 
 
 def _generate_once(req):
@@ -602,7 +726,6 @@ def _generate_once(req):
 
     from mflux.callbacks.callback_registry import CallbackRegistry
     from mflux.callbacks.instances.stepwise_handler import StepwiseHandler
-    from mflux.utils.image_util import ImageUtil
 
     if req.get("cache_limit_gb"):
         mx.set_cache_limit(int(req["cache_limit_gb"] * 1e9))
@@ -634,9 +757,13 @@ def _generate_once(req):
     for out in req["outputs"]:
         prompt = out.get("prompt") or req["prompt"]
         if req.get("family") == "fibo":
-            prompt = _fibo_json_prompt(warm, req, prompt)
+            prompt = (
+                _fibo_edit_json_prompt(warm, req, prompt)
+                if _is_fibo_edit(req)
+                else _fibo_json_prompt(warm, req, prompt)
+            )
         image = model.generate_image(**_generate_kwargs(req, out["seed"], prompt))
-        ImageUtil.save_image(image=image, path=out["path"], export_json_metadata=False)
+        _save_generated(req, image, out)
         emit({"event": "image", "seed": out["seed"], "path": out["path"]})
 
     if req.get("te_policy") == "evict":

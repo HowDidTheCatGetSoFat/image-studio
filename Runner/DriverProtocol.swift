@@ -24,6 +24,10 @@ enum WarmTextEncoderPolicy: String, Codable, CaseIterable {
 struct DriverOutput: Codable {
     let seed: Int
     let path: String
+    /// FIBO Edit (RMBG) only: where to write the raw grayscale matte alongside the
+    /// RGBA composite. Spelled out per seed here rather than as a `{seed}` template,
+    /// because the driver writes each output to the exact path it is given.
+    var mattePath: String?
 }
 
 /// One ControlNet input as the driver receives it, mirroring mflux's ControlSpec.
@@ -81,6 +85,11 @@ struct DriverGenerateRequest: Codable {
     var controlnetStrength: Double?
     /// Multi-image conditioning for the edit variants, in order.
     var editImagePaths: [String]?
+    /// FIBO Edit: optional mask marking the region to edit, and the fraction of the
+    /// source resolution to generate at (the driver resolves the pixel size from the
+    /// source image exactly as the CLI's `--width 0.5x` does).
+    var maskPath: String?
+    var editScale: Double?
     /// Krea 2 depth ControlNet: the required checkpoint, and whether the hint is
     /// already a depth map rather than a photo to estimate from.
     var controlnetPath: String?

@@ -6,9 +6,10 @@ import Foundation
 /// `briaai/Fibo-lite` (distilled, gated repos); quantized variants run a one-time
 /// `mflux-save` pass into the mflux cache dir, and BF16 loads the repo directly.
 ///
-/// FIBO is CLI-only: a plain-text prompt needs the CLI's FIBO-VLM pass to
-/// structure it into JSON (the warm driver's encoder would `json.loads`-crash on
-/// plain text), so ``driverRequest`` always returns nil. FIBO takes no LoRA.
+/// Every variant rides the warm driver, which runs the FIBO-VLM itself: a
+/// plain-text prompt is structured into JSON there (and the VLM stays resident),
+/// and the edit pipeline (source image, optional mask, RMBG composite) runs there
+/// too. Only Low RAM falls back to the CLI. FIBO takes no LoRA.
 typealias FiboJobRunner = JobRunner<FiboRunnerSpec>
 
 extension FiboJob: GeneratedJob {}
@@ -94,22 +95,45 @@ enum FiboRunnerSpec: JobRunnerSpec {
         return (job.modelVariant.mfluxModelID, job.quantize)
     }
 
+    /// The output-scale factor, or nil when the job renders at full source size.
+    private static func editScaleArg(for job: FiboJob) -> Double? {
+        guard let scale = job.editScale, scale > 0, scale < 1 else { return nil }
+        return scale
+    }
+
+    /// The raw-matte companion path for an RMBG output, matching the `-matte` suffix
+    /// the CLI produces. Nil when this variant or this job writes no matte.
+    private static func mattePath(for output: String, job: FiboJob) -> String? {
+        guard job.modelVariant.isFiboEditRMBG, job.emitMatte else { return nil }
+        let out = output as NSString
+        let ext = out.pathExtension.isEmpty ? "png" : out.pathExtension
+        return "\(out.deletingPathExtension)-matte.\(ext)"
+    }
+
     /// Every FIBO job rides the warm driver: a JSON prompt goes straight to the
     /// resident model; a plain-text prompt is structured by the FIBO-VLM inside the
     /// driver (the VLM is kept resident too), so plain text stays warm as well —
-    /// only the first plain-text run pays the one-time ~8 GB VLM load.
+    /// only the first plain-text run pays the one-time ~8 GB VLM load. FIBO Edit is
+    /// warm through the same driver: the edit pipeline (source image, optional mask,
+    /// VLM instruction structuring, RMBG composite) runs there too, so iterating on
+    /// one photo reloads nothing between attempts.
     static func driverRequest(job: FiboJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        // FIBO Edit is CLI-only: it needs the fibo-edit pipeline (source image +
-        // mask + VLM edit-instruction structuring) that the warm driver doesn't run.
-        guard !job.modelVariant.isFiboEdit else { return nil }
         // Low RAM frees the transformer and text encoder around the denoise loop,
         // the opposite of holding a model resident, so it takes the CLI path.
         guard !job.lowRam else { return nil }
+        let isEdit = job.modelVariant.isFiboEdit
+        // The edit pipeline conditions on a source image; without one there is
+        // nothing to edit and the CLI would reject the run.
+        if isEdit, job.imagePath.isEmpty { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let outputs: [DriverOutput] = job.seeds.isEmpty
-            ? [DriverOutput(seed: ctx.seed, path: ctx.outputFile)]
+            ? [DriverOutput(
+                seed: ctx.seed,
+                path: ctx.outputFile,
+                mattePath: mattePath(for: ctx.outputFile, job: job)
+            )]
             : RunnerSupport.expandedPaths(from: ctx.outputFile, seeds: job.seeds)
-            .map { DriverOutput(seed: $0.seed, path: $0.path) }
+            .map { DriverOutput(seed: $0.seed, path: $0.path, mattePath: mattePath(for: $0.path, job: job)) }
 
         return DriverGenerateRequest(
             id: job.id.uuidString,
@@ -121,12 +145,16 @@ enum FiboRunnerSpec: JobRunnerSpec {
             loraScales: [],
             prompt: job.prompt,
             negativePrompt: negativePromptArg(for: job),
+            // Edit derives its output size from the source image inside the driver, the
+            // same resolution the CLI does; these are the txt2img canvas and are ignored
+            // there. img2img strength belongs to txt2img alone — the edit pipeline
+            // conditions on the image itself, with no strength to blend.
             width: job.width,
             height: job.height,
             steps: job.steps,
             guidance: job.guidance,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
-            imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
+            imageStrength: (isEdit || job.imagePath.isEmpty) ? nil : job.imageStrength,
             preset: nil,
             strictCaptionValidation: nil,
             cfgEnd: nil,
@@ -134,6 +162,13 @@ enum FiboRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue,
             cacheLimitGb: settings.mlxCacheLimitGB,
+            // The driver sets tiling on the resident model per request, so this needs
+            // to ride along or the setting only takes effect on the CLI path.
+            vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
+            maskPath: (isEdit && !job.maskPath.isEmpty) ? job.maskPath : nil,
+            // Same guard the CLI path applies: only a genuine downscale is sent, so
+            // "full size" resolves to the source dimensions on both paths.
+            editScale: isEdit ? editScaleArg(for: job) : nil,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
@@ -205,7 +240,7 @@ enum FiboRunnerSpec: JobRunnerSpec {
         args += ["--image-path", job.imagePath]
         // Generate at a fraction of the source instead of its full size. Only --width
         // is sent: mflux auto-computes the other axis, which keeps the aspect exact.
-        if let scale = job.editScale, scale > 0, scale < 1 {
+        if let scale = editScaleArg(for: job) {
             args += ["--width", String(format: "%gx", scale)]
         }
         if !job.maskPath.isEmpty {
