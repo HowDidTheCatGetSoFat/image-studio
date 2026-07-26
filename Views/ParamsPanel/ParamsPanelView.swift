@@ -163,11 +163,25 @@ struct ParamsPanelView: View {
 
         SectionContainerView(title: nil, info: nil) {
             VStack(alignment: .leading, spacing: 6) {
+                if params.isEditMode {
+                    Toggle(isOn: $params.matchSourceDimensions) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Match the reference's size").font(.caption)
+                            Text("Renders at the first reference image's own dimensions, so a 3:2 "
+                                + "or 9:16 photo keeps its shape instead of being fitted to the canvas.")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                }
                 DimensionPickerView(
                     width: $params.width,
                     height: $params.height,
                     constraints: params.model.isFlux ? .flux2 : .legacy
                 )
+                .disabled(params.isEditMode && params.matchSourceDimensions)
+                .opacity(params.isEditMode && params.matchSourceDimensions ? 0.5 : 1)
                 GenerationEstimateView(estimate: fluxEstimate, width: params.width, height: params.height)
             }
         }

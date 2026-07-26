@@ -127,6 +127,29 @@ struct ZImageParamsPanelView: View {
             stepsAndSeedRow
         }
 
+        Divider()
+
+        SectionContainerView(
+            title: "Sigma schedule",
+            info: "Where the denoising steps sit on the noise curve. On a 9-step distilled "
+                + "model this is one of the largest levers there is: Karras concentrates steps "
+                + "at the end for finer detail, cosine spreads them toward both extremes, "
+                + "exponential spaces them logarithmically."
+        ) {
+            Picker("", selection: Binding(
+                get: { params.sigmaSchedule ?? "default" },
+                set: { params.sigmaSchedule = $0 == "default" ? nil : $0 }
+            )) {
+                Text("Default").tag("default")
+                Text("Karras").tag("karras")
+                Text("Cosine").tag("cosine")
+                Text("Exponential").tag("exponential")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel("Sigma schedule")
+        }
+
         if !params.isTurbo {
             Divider()
             SectionContainerView(

@@ -37,6 +37,10 @@ final class ZImageJob: Identifiable {
     /// rather than the denoise loop is the memory spike. Tiles are cross-faded, so this
     /// moves the pixels, which is why the sidecar records it.
     var vaeTileSize: Int?
+    /// Sigma schedule: nil for mflux's default, or "karras" / "cosine" /
+    /// "exponential". Where the steps sit on the curve is one of the largest levers
+    /// on a 9-step distilled model like Z-Image Turbo.
+    var sigmaSchedule: String?
     /// Optional init image for img2img. Empty string = pure text-to-image.
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
@@ -105,6 +109,7 @@ final class ZImageJob: Identifiable {
         loras: [LoraEntry] = [],
         lowRam: Bool = false,
         vaeTileSize: Int? = nil,
+        sigmaSchedule: String? = nil,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         controls: [ControlEntry] = [],
@@ -126,6 +131,7 @@ final class ZImageJob: Identifiable {
         self.loras = loras
         self.lowRam = lowRam
         self.vaeTileSize = vaeTileSize
+        self.sigmaSchedule = sigmaSchedule
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.controls = controls
@@ -142,7 +148,7 @@ final class ZImageJob: Identifiable {
 extension ZImageJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, loras, lowRam, vaeTileSize, imagePath, imageStrength, board
+        case width, height, seed, seeds, steps, guidance, quantize, loras, lowRam, vaeTileSize, sigmaSchedule, imagePath, imageStrength, board
         case controls, controlnetStrength
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
@@ -165,6 +171,7 @@ extension ZImageJob: Codable {
             loras: (try? c.decode([LoraEntry].self, forKey: .loras)) ?? [],
             lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
             vaeTileSize: try? c.decode(Int.self, forKey: .vaeTileSize),
+            sigmaSchedule: try? c.decode(String.self, forKey: .sigmaSchedule),
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             controls: (try? c.decode([ControlEntry].self, forKey: .controls)) ?? [],
@@ -199,6 +206,7 @@ extension ZImageJob: Codable {
         try c.encode(loras, forKey: .loras)
         try c.encode(lowRam, forKey: .lowRam)
         try c.encodeIfPresent(vaeTileSize, forKey: .vaeTileSize)
+        try c.encodeIfPresent(sigmaSchedule, forKey: .sigmaSchedule)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(controls, forKey: .controls)

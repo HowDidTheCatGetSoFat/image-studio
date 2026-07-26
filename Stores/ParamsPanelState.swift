@@ -17,10 +17,12 @@ final class ParamsPanelState {
     var guidance: Double = 1.0
     var quantize: Int = 8
     var lowRam: Bool = false
+    var vaeTileSize: Int?
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
     var isEditMode: Bool = false
+    var matchSourceDimensions: Bool = false
     var editImagePaths: [String] = []
     var board: String = ""
 
@@ -49,6 +51,7 @@ final class ParamsPanelState {
         guidance = d.guidance
         seed = -1
         lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
         negativePrompt = d.negativePrompt
         // Build last-run lookup (safe against duplicate paths). Only include FLUX LoRAs —
         // the last-run list may contain Ideogram entries that the Flux runner must not receive.
@@ -93,6 +96,9 @@ final class ParamsPanelState {
         guidance = meta.guidance
         quantize = meta.quantize
         lowRam = meta.lowRam
+        // Absent from every sidecar written before this existed, and from every
+        // other family's, so it must default off rather than carry over.
+        matchSourceDimensions = meta.matchSourceDimensions ?? false
         imagePath = meta.imagePath
         imageStrength = meta.imageStrength
         loras = meta.loras
@@ -154,9 +160,11 @@ final class ParamsPanelState {
             loras: loras,
             quantize: quantize,
             lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
             imagePath: imagePath,
             imageStrength: imageStrength,
             isEditMode: isEditMode,
+            matchSourceDimensions: isEditMode && matchSourceDimensions,
             editImagePaths: editImagePaths,
             board: board
         )

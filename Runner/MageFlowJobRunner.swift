@@ -163,6 +163,10 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
             args += ["--quantize", "\(quantizeArg)"]
         }
 
+        if job.renormalization, !job.modelVariant.isMageFlowTurbo,
+           settings.acceptsFlag("--renormalization") {
+            args.append("--renormalization")
+        }
         if job.lowRam { args.append("--low-ram") }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]

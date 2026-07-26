@@ -40,6 +40,10 @@ final class Krea2Job: Identifiable {
     /// from. Routes the hint to `--depth-image-path`, so mflux uses it verbatim and
     /// never loads Depth Pro.
     var depthIsPrecomputed: Bool
+    /// Sampler (`--scheduler`): mflux accepts "er_sde" or "euler" for Krea 2 and
+    /// defaults to er_sde. The SDE path adds texture and reacts strongly to step
+    /// count; euler is smoother, which is what a step sweep wants.
+    var scheduler: String
     /// Output subfolder within the global output directory. Empty string = root.
     var board: String
 
@@ -96,6 +100,7 @@ final class Krea2Job: Identifiable {
         controls: [ControlEntry] = [],
         controlnetStrength: Double = 1.0,
         depthIsPrecomputed: Bool = false,
+        scheduler: String = "er_sde",
         board: String = "Default",
         createdAt: Date = Date()
     ) {
@@ -115,6 +120,7 @@ final class Krea2Job: Identifiable {
         self.controls = controls
         self.controlnetStrength = controlnetStrength
         self.depthIsPrecomputed = depthIsPrecomputed
+        self.scheduler = scheduler
         self.board = board
         status = .pending
         log = ""
@@ -128,7 +134,7 @@ extension Krea2Job: Codable {
     enum CodingKeys: String, CodingKey {
         case id, prompt, negativePrompt
         case width, height, seed, seeds, steps, guidance, quantize, loras, imagePath, imageStrength, board
-        case controls, controlnetStrength, depthIsPrecomputed
+        case controls, controlnetStrength, depthIsPrecomputed, scheduler
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -152,6 +158,7 @@ extension Krea2Job: Codable {
             controls: (try? c.decode([ControlEntry].self, forKey: .controls)) ?? [],
             controlnetStrength: (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0,
             depthIsPrecomputed: (try? c.decode(Bool.self, forKey: .depthIsPrecomputed)) ?? false,
+            scheduler: (try? c.decode(String.self, forKey: .scheduler)) ?? "er_sde",
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
             createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
         )
@@ -184,6 +191,7 @@ extension Krea2Job: Codable {
         try c.encode(controls, forKey: .controls)
         try c.encode(controlnetStrength, forKey: .controlnetStrength)
         try c.encode(depthIsPrecomputed, forKey: .depthIsPrecomputed)
+        try c.encode(scheduler, forKey: .scheduler)
         try c.encode(board, forKey: .board)
         try c.encode(status, forKey: .status)
         try c.encode(log, forKey: .log)

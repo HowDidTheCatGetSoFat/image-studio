@@ -23,6 +23,7 @@ extension ModelDefaultsView {
                 quantizePicker(model: model, current: d.quantize)
                 modelRepoField(model: model, current: d.modelRepoOverride)
                 lowRamToggle(model: model, current: d.lowRam)
+                vaeTileSizePicker(model: model, current: d.vaeTileSize)
             }
 
             if model.supportsNegativePrompt {

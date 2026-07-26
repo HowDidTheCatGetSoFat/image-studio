@@ -40,6 +40,10 @@ final class MageFlowJob: Identifiable {
     /// Mage Flow Edit only: longest output edge (`--max-size`); the shorter edge
     /// follows the reference's aspect. nil leaves mflux's own default in place.
     var maxSize: Int?
+    /// Rescale guided velocity per token (`--renormalization`), the family's own
+    /// remedy for the over-saturation its CFG variants show at high guidance. Inert
+    /// on Turbo, which runs guidance-free.
+    var renormalization: Bool
     /// Optional init image for img2img. Empty string = pure text-to-image.
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
@@ -98,6 +102,7 @@ final class MageFlowJob: Identifiable {
         lowRam: Bool = false,
         editImagePaths: [String] = [],
         maxSize: Int? = nil,
+        renormalization: Bool = false,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         board: String = "Default",
@@ -117,6 +122,7 @@ final class MageFlowJob: Identifiable {
         self.lowRam = lowRam
         self.editImagePaths = editImagePaths
         self.maxSize = maxSize
+        self.renormalization = renormalization
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.board = board
@@ -131,7 +137,7 @@ final class MageFlowJob: Identifiable {
 extension MageFlowJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, lowRam, editImagePaths, maxSize, imagePath, imageStrength, board
+        case width, height, seed, seeds, steps, guidance, quantize, lowRam, editImagePaths, maxSize, renormalization, imagePath, imageStrength, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -153,6 +159,7 @@ extension MageFlowJob: Codable {
             lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
             editImagePaths: (try? c.decode([String].self, forKey: .editImagePaths)) ?? [],
             maxSize: try? c.decode(Int.self, forKey: .maxSize),
+            renormalization: (try? c.decode(Bool.self, forKey: .renormalization)) ?? false,
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
@@ -185,6 +192,7 @@ extension MageFlowJob: Codable {
         try c.encode(lowRam, forKey: .lowRam)
         try c.encode(editImagePaths, forKey: .editImagePaths)
         try c.encodeIfPresent(maxSize, forKey: .maxSize)
+        try c.encode(renormalization, forKey: .renormalization)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(board, forKey: .board)

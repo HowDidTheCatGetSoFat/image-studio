@@ -15,6 +15,7 @@ struct MageFlowFormState: Codable {
     var board: String = ""
     var editImagePaths: [String] = []
     var maxSize: Int?
+    var renormalization: Bool = false
 
     init() {}
 
@@ -52,6 +53,7 @@ final class MageFlowParamsPanelState {
     var board: String = ""
     var editImagePaths: [String] = []
     var maxSize: Int?
+    var renormalization: Bool = false
     /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
     /// ``applyMemoryDefaults(settings:)`` — `applyDefaults` runs once at launch and
     /// `adoptVariant` early-returns when the variant is unchanged, so without that a
@@ -100,6 +102,7 @@ final class MageFlowParamsPanelState {
             board = s.board
             editImagePaths = s.editImagePaths
             maxSize = s.maxSize
+            renormalization = s.renormalization
             seed = -1
             return
         }
@@ -132,6 +135,7 @@ final class MageFlowParamsPanelState {
         s.board = board
         s.editImagePaths = editImagePaths
         s.maxSize = maxSize
+        s.renormalization = renormalization
         return s
     }
 
@@ -150,6 +154,7 @@ final class MageFlowParamsPanelState {
         board = meta.board ?? ""
         editImagePaths = meta.editImagePaths ?? []
         maxSize = meta.maxSize
+        renormalization = meta.renormalization ?? false
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
     }
@@ -174,6 +179,7 @@ final class MageFlowParamsPanelState {
             lowRam: lowRam,
             editImagePaths: isEditVariant ? editImagePaths : [],
             maxSize: isEditVariant ? maxSize : nil,
+            renormalization: renormalization,
             board: board
         )
         if count > 1 {

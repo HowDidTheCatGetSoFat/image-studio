@@ -451,6 +451,17 @@ struct SettingsView: View {
                             Text(policy.displayName).tag(policy)
                         }
                     }
+                    // Stated rather than silently differing: several families keep the
+                    // text encoder resident regardless, because the warm driver has no
+                    // path to reload one it dropped, so evicting it would break the next
+                    // warm run. The same job frees it on the command-line path, which is
+                    // what Low RAM selects.
+                    Text("Z-Image, Mage Flow, Qwen, FIBO and Ideogram 4 keep their text encoder "
+                        + "resident whatever this says — the driver cannot reload one it drops. "
+                        + "Turn on Low RAM for that model to run through the command line, which "
+                        + "frees it.")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("Keep Model Warm")

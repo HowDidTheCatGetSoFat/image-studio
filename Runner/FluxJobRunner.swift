@@ -160,9 +160,15 @@ enum FluxRunnerSpec: JobRunnerSpec {
             args += ["--negative-prompt", job.negativePrompt]
         }
 
+        // Omitted when matching the source: --width/--height default to "auto" on
+        // these CLIs, which resolves to the reference image's own size. Letting mflux
+        // do it avoids measuring the file here and keeps a missing or unreadable
+        // reference behaving like every other bad argument instead of silently
+        // falling back to a canvas the user cannot see.
+        if !(job.isEditMode && job.matchSourceDimensions) {
+            args += ["--width", "\(job.width)", "--height", "\(job.height)"]
+        }
         args += [
-            "--width", "\(job.width)",
-            "--height", "\(job.height)",
             "--steps", "\(job.steps)",
             "--guidance", String(format: "%.2f", job.guidance),
             "--output", ctx.outputFile,
@@ -186,6 +192,10 @@ enum FluxRunnerSpec: JobRunnerSpec {
             }
         }
         if job.lowRam { args.append("--low-ram") }
+        // Only sent when this install declares it; absent from published mflux.
+        if let tile = job.vaeTileSize, settings.acceptsFlag("--vae-tile-size") {
+            args += ["--vae-tile-size", "\(tile)"]
+        }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }

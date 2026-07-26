@@ -155,6 +155,12 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         args += ["--prompt", job.prompt]
         args += ["--width", "\(job.width)", "--height", "\(job.height)"]
         args += ["--steps", "\(job.steps)"]
+        // Mutually exclusive store_true flags upstream; the app carries the resolved
+        // name and sends the matching one. Where the steps sit on the sigma curve
+        // matters most on a 9-step distilled model.
+        if let schedule = job.sigmaSchedule, settings.acceptsFlag("--\(schedule)") {
+            args.append("--\(schedule)")
+        }
         args += ["--output", ctx.outputFile]
 
         if job.seeds.isEmpty {
@@ -215,6 +221,12 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         }
         args += ["--width", "\(job.width)", "--height", "\(job.height)"]
         args += ["--steps", "\(job.steps)"]
+        // Mutually exclusive store_true flags upstream; the app carries the resolved
+        // name and sends the matching one. Where the steps sit on the sigma curve
+        // matters most on a 9-step distilled model.
+        if let schedule = job.sigmaSchedule, settings.acceptsFlag("--\(schedule)") {
+            args.append("--\(schedule)")
+        }
         // Guidance only for base; Turbo is guidance-free (model forces 0).
         if !job.isTurbo {
             args += ["--guidance", String(format: "%.2f", job.guidance)]

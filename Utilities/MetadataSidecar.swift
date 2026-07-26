@@ -56,6 +56,8 @@ nonisolated struct GenerationMetadata: Codable {
             height: job.height,
             quantize: job.quantize,
             lowRam: job.lowRam,
+            matchSourceDimensions: job.matchSourceDimensions ? true : nil,
+            vaeTileSize: job.vaeTileSize,
             imagePath: job.imagePath,
             imageStrength: job.imageStrength,
             loras: job.loras,
@@ -78,6 +80,12 @@ nonisolated struct GenerationMetadata: Codable {
     var height: Int
     var quantize: Int
     var lowRam: Bool
+    /// Edit mode rendered at the reference's own size rather than the canvas.
+    /// Optional and omitted when off, so every sidecar written before this — and
+    /// every other family's — still decodes.
+    var matchSourceDimensions: Bool?
+    /// Tiled VAE decode size in force; nil decoded the whole frame.
+    var vaeTileSize: Int?
     var imagePath: String
     var imageStrength: Double
     var loras: [LoraEntry]
@@ -106,6 +114,7 @@ nonisolated struct Krea2Metadata: Codable {
             controls: job.hasControls ? job.controls.filter { $0.isValid } : nil,
             controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
             depthIsPrecomputed: job.hasControls ? job.depthIsPrecomputed : nil,
+            scheduler: job.scheduler == "er_sde" ? nil : job.scheduler,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -129,6 +138,8 @@ nonisolated struct Krea2Metadata: Codable {
     /// The depth hint was a ready-made map (`--depth-image-path`) rather than a
     /// photo mflux estimated depth from. Optional so older sidecars decode.
     var depthIsPrecomputed: Bool?
+    /// Sampler when it was not the er_sde default. Optional so older sidecars decode.
+    var scheduler: String?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?
@@ -151,6 +162,7 @@ nonisolated struct ZImageMetadata: Codable {
             quantize: job.quantize,
             lowRam: job.lowRam,
             vaeTileSize: job.vaeTileSize,
+            sigmaSchedule: job.sigmaSchedule,
             loras: job.loras.isEmpty ? nil : job.loras,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
@@ -181,6 +193,8 @@ nonisolated struct ZImageMetadata: Codable {
     /// remix under a different tile setting is not pixel-identical.
     var lowRam: Bool?
     var vaeTileSize: Int?
+    /// Sigma schedule when one was picked. Optional so older sidecars decode.
+    var sigmaSchedule: String?
     var loras: [LoraEntry]?
     var imagePath: String?
     var imageStrength: Double?
@@ -214,6 +228,7 @@ nonisolated struct MageFlowMetadata: Codable {
             lowRam: job.lowRam,
             editImagePaths: job.editImagePaths.isEmpty ? nil : job.editImagePaths,
             maxSize: job.maxSize,
+            renormalization: job.renormalization ? true : nil,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             board: job.board.isEmpty ? nil : job.board,
@@ -240,6 +255,8 @@ nonisolated struct MageFlowMetadata: Codable {
     /// and the longest-edge cap. Optional so older sidecars decode.
     var editImagePaths: [String]?
     var maxSize: Int?
+    /// Velocity renormalization was on. Optional and omitted when off.
+    var renormalization: Bool?
     var imagePath: String?
     var imageStrength: Double?
     var board: String?

@@ -123,6 +123,21 @@ struct MageFlowParamsPanelView: View {
         if !params.isTurbo {
             Divider()
             SectionContainerView(
+                title: "Renormalization",
+                info: "Rescales the guided velocity per token. This family's own remedy for the "
+                    + "over-saturation its guided variants show as guidance climbs, so it is "
+                    + "worth turning on before backing the slider off. Turbo runs guidance-free, "
+                    + "so it does nothing there."
+            ) {
+                Toggle(isOn: $params.renormalization) {
+                    Text("Rescale guided velocity").font(.caption)
+                }
+                .toggleStyle(.checkbox)
+                .accessibilityLabel("Velocity renormalization")
+            }
+
+            Divider()
+            SectionContainerView(
                 title: "Guidance",
                 info: "How closely the model follows your prompt. Higher = stricter adherence "
                     + "but can over-saturate. 5 is typical for Mage Flow. Turbo runs at 1.0."

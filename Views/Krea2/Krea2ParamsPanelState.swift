@@ -18,6 +18,7 @@ struct Krea2FormState: Codable {
     var controls: [ControlEntry] = []
     var controlnetStrength: Double = 1.0
     var depthIsPrecomputed: Bool = false
+    var scheduler: String = "er_sde"
     var board: String = ""
 
     init() {}
@@ -37,6 +38,7 @@ struct Krea2FormState: Codable {
         controls = (try? c.decode([ControlEntry].self, forKey: .controls)) ?? []
         controlnetStrength = (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0
         depthIsPrecomputed = (try? c.decode(Bool.self, forKey: .depthIsPrecomputed)) ?? false
+        scheduler = (try? c.decode(String.self, forKey: .scheduler)) ?? "er_sde"
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -62,6 +64,7 @@ final class Krea2ParamsPanelState {
     /// The depth hint is already a depth map, so it is used verbatim rather than
     /// estimated from. Persisted with the form: it describes the hint the user has.
     var depthIsPrecomputed: Bool = false
+    var scheduler: String = "er_sde"
     var board: String = ""
 
     var canGenerate: Bool {
@@ -87,6 +90,7 @@ final class Krea2ParamsPanelState {
             controls = settings.hasKrea2Controlnet ? s.controls : []
             controlnetStrength = s.controlnetStrength
             depthIsPrecomputed = s.depthIsPrecomputed
+            scheduler = s.scheduler
             board = s.board
             loras = s.loras.isEmpty ? library.defaultLoras(for: .krea2) : s.loras
             seed = -1
@@ -119,6 +123,7 @@ final class Krea2ParamsPanelState {
         s.controls = controls
         s.controlnetStrength = controlnetStrength
         s.depthIsPrecomputed = depthIsPrecomputed
+        s.scheduler = scheduler
         s.board = board
         return s
     }
@@ -150,6 +155,7 @@ final class Krea2ParamsPanelState {
         controls = meta.controls ?? []
         controlnetStrength = meta.controlnetStrength ?? 1.0
         depthIsPrecomputed = meta.depthIsPrecomputed ?? false
+        scheduler = meta.scheduler ?? "er_sde"
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -177,6 +183,7 @@ final class Krea2ParamsPanelState {
             controls: controls,
             controlnetStrength: controlnetStrength,
             depthIsPrecomputed: depthIsPrecomputed,
+            scheduler: scheduler,
             board: board
         )
         if count > 1 {

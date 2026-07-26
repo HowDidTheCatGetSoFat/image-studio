@@ -6,6 +6,7 @@ import Foundation
 /// — generation defaults to a fresh random seed on launch, matching Flux.
 struct ZImageFormState: Codable {
     var variant: FluxModelVariant = .zimageTurbo
+    var sigmaSchedule: String?
     var prompt: String = ""
     var negativePrompt: String = ""
     var width: Int = 1024
@@ -26,6 +27,7 @@ struct ZImageFormState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let decodedVariant = (try? c.decode(FluxModelVariant.self, forKey: .variant)) ?? .zimageTurbo
         variant = decodedVariant.isZImage ? decodedVariant : .zimageTurbo
+        sigmaSchedule = try? c.decode(String.self, forKey: .sigmaSchedule)
         prompt = (try? c.decode(String.self, forKey: .prompt)) ?? ""
         negativePrompt = (try? c.decode(String.self, forKey: .negativePrompt)) ?? ""
         width = (try? c.decode(Int.self, forKey: .width)) ?? 1024
@@ -70,6 +72,7 @@ final class ZImageParamsPanelState {
     /// shadow what Settings currently says.
     var lowRam: Bool = false
     var vaeTileSize: Int?
+    var sigmaSchedule: String?
 
     /// True for the distilled, guidance-free Turbo variant.
     var isTurbo: Bool {
@@ -111,6 +114,7 @@ final class ZImageParamsPanelState {
             controls = settings.hasZImageControlnet ? s.controls : []
             controlnetStrength = s.controlnetStrength
             board = s.board
+            sigmaSchedule = s.sigmaSchedule
             loras = s.loras.isEmpty ? library.defaultLoras(for: .zimage) : s.loras
             seed = -1
             return
@@ -152,6 +156,7 @@ final class ZImageParamsPanelState {
         s.controls = controls
         s.controlnetStrength = controlnetStrength
         s.board = board
+        s.sigmaSchedule = sigmaSchedule
         return s
     }
 
@@ -183,6 +188,7 @@ final class ZImageParamsPanelState {
         controls = meta.controls ?? []
         controlnetStrength = meta.controlnetStrength ?? 0.4
         board = meta.board ?? ""
+        sigmaSchedule = meta.sigmaSchedule
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
     }
@@ -207,6 +213,7 @@ final class ZImageParamsPanelState {
             loras: loras,
             lowRam: lowRam,
             vaeTileSize: vaeTileSize,
+            sigmaSchedule: sigmaSchedule,
             imagePath: imagePath,
             imageStrength: imageStrength,
             controls: controls,

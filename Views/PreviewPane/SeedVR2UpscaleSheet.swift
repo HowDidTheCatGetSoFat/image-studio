@@ -31,6 +31,8 @@ struct SeedVR2UpscaleSheet: View {
     let onCancel: () -> Void
 
     @State private var scale: Int
+    /// 0 = use the scale factor above; otherwise a shortest-edge pixel target.
+    @State private var shortEdge: Int = 0
     @State private var softness: Double
     @State private var is7B: Bool
     @State private var quantize: Int
@@ -62,6 +64,7 @@ struct SeedVR2UpscaleSheet: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 scaleRow
+                shortEdgeRow
                 softnessRow
                 modelRow
                 quantizeRow
@@ -105,6 +108,26 @@ struct SeedVR2UpscaleSheet: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         }
+    }
+
+    /// An absolute shortest-edge target, which the scale picker cannot express. It is
+    /// the only way to ask for a fixed output size, or for anything below 2x when the
+    /// source is already large.
+    private var shortEdgeRow: some View {
+        HStack {
+            Text("Or target size").font(.subheadline).fontWeight(.medium)
+            Spacer()
+            Picker("", selection: $shortEdge) {
+                Text("Use factor").tag(0)
+                Text("1080 px").tag(1080)
+                Text("1440 px").tag(1440)
+                Text("2160 px").tag(2160)
+                Text("4320 px").tag(4320)
+            }
+            .pickerStyle(.menu).labelsHidden().frame(width: 130)
+        }
+        .accessibilityLabel("Shortest-edge target")
+        .accessibilityHint("Overrides the scale factor with a fixed shortest edge")
     }
 
     private var softnessRow: some View {
@@ -279,6 +302,7 @@ struct SeedVR2UpscaleSheet: View {
             return SeedVR2Job(
                 sourcePath: source.path,
                 scale: scale,
+                shortEdge: shortEdge == 0 ? nil : shortEdge,
                 softness: softness,
                 is7B: is7B,
                 quantize: quantize,

@@ -18,6 +18,10 @@ final class SeedVR2Job: Identifiable {
     var sourcePath: String
     /// Integer scale factor (2, 3, 4) — passed to the CLI as `--resolution Nx`.
     var scale: Int
+    /// Shortest-edge pixel target (`--resolution 1440`). When set it replaces the
+    /// scale factor, which is the only way to ask for a fixed output size or for
+    /// anything below 2x on an already-large source.
+    var shortEdge: Int?
     /// Detail-restoration strength, 0.0 (off) … 1.0 (max). CLI `--softness`.
     var softness: Double
     /// false = seedvr2-3b (fast, default), true = seedvr2-7b (quality).
@@ -80,6 +84,7 @@ final class SeedVR2Job: Identifiable {
         id: UUID = UUID(),
         sourcePath: String,
         scale: Int = 2,
+        shortEdge: Int? = nil,
         softness: Double = 0.0,
         is7B: Bool = false,
         quantize: Int = 8,
@@ -94,6 +99,7 @@ final class SeedVR2Job: Identifiable {
         self.id = id
         self.sourcePath = sourcePath
         self.scale = scale
+        self.shortEdge = shortEdge
         self.softness = softness
         self.is7B = is7B
         self.quantize = quantize
@@ -113,7 +119,7 @@ final class SeedVR2Job: Identifiable {
 
 extension SeedVR2Job: Codable {
     enum CodingKeys: String, CodingKey {
-        case id, sourcePath, scale, softness, is7B, quantize, lowRam, vaeTileSize, seed, board, width, height
+        case id, sourcePath, scale, shortEdge, softness, is7B, quantize, lowRam, vaeTileSize, seed, board, width, height
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -124,6 +130,7 @@ extension SeedVR2Job: Codable {
             id: c.decode(UUID.self, forKey: .id),
             sourcePath: (try? c.decode(String.self, forKey: .sourcePath)) ?? "",
             scale: (try? c.decode(Int.self, forKey: .scale)) ?? 2,
+            shortEdge: try? c.decode(Int.self, forKey: .shortEdge),
             softness: (try? c.decode(Double.self, forKey: .softness)) ?? 0.0,
             is7B: (try? c.decode(Bool.self, forKey: .is7B)) ?? false,
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
@@ -151,6 +158,7 @@ extension SeedVR2Job: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(sourcePath, forKey: .sourcePath)
         try c.encode(scale, forKey: .scale)
+        try c.encodeIfPresent(shortEdge, forKey: .shortEdge)
         try c.encode(softness, forKey: .softness)
         try c.encode(is7B, forKey: .is7B)
         try c.encode(quantize, forKey: .quantize)

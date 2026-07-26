@@ -160,6 +160,11 @@ enum Krea2RunnerSpec: JobRunnerSpec {
             args += ["--quantize", "\(job.quantize)"]
         }
 
+        // mflux resolves nil/"linear" to er_sde, so only a deliberate pick is sent.
+        if job.scheduler == "euler" {
+            args += ["--scheduler", "euler"]
+        }
+
         // Depth ControlNet and img2img both claim --image-path and are mutually
         // exclusive (add_depth_arguments registers NO --image-strength). A valid
         // depth control adds the required checkpoint + global strength; otherwise fall

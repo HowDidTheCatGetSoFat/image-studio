@@ -159,6 +159,23 @@ struct Krea2ParamsPanelView: View {
         Divider()
 
         SectionContainerView(
+            title: "Sampler",
+            info: "ER-SDE is Krea's reference sampler: it adds texture and reacts strongly to "
+                + "step count. Euler is smoother and steadier across step counts, which is what "
+                + "you want when sweeping steps or matching shots."
+        ) {
+            Picker("", selection: $params.scheduler) {
+                Text("ER-SDE").tag("er_sde")
+                Text("Euler").tag("euler")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel("Sampler")
+        }
+
+        Divider()
+
+        SectionContainerView(
             title: "Guidance",
             info: "How closely the model follows your prompt. Krea 2 Turbo is tuned for CFG 1.0; "
                 + "values above 1 enable classifier-free guidance (and the negative prompt) at the "
