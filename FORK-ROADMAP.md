@@ -1,5 +1,20 @@
 # Fork roadmap (cv-main)
 
+## Whose work this is
+
+**MLXBits Image Studio was written by [plz12345](https://github.com/plz12345) and lives at
+[MLXBits/image-studio](https://github.com/MLXBits/image-studio).** The app, its design, the
+gallery, the queue, the warm persistent driver and the JobRunner engine that makes adding a
+model family a matter of writing a spec are all his. This repository is a fork, and
+everything described below is an addition on top of that foundation.
+
+Bugs we find in his code go back to him rather than staying here. Work taken from other
+people keeps their name on it: in our mflux build the original author stays the commit
+author, and the README there lists every community pull request pulled in, with a link and
+a name.
+
+## What the fork is for
+
 This file belongs to the **fork**. Upstream's plan lives in `ROADMAP.md`, which we have
 never edited and never will, so the two never collide on a rebase.
 
