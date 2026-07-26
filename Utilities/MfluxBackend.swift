@@ -33,6 +33,111 @@ nonisolated struct MfluxBackend: Identifiable, Hashable {
         cliNames.contains(cli)
     }
 
+    /// Whether this install's CLIs accept `flag` (given with its dashes, e.g.
+    /// `--vae-tiling`).
+    ///
+    /// CLI-level availability is not enough. Some options exist only in the fork on a
+    /// CLI that BOTH distributions ship — `--vae-tiling` is declared in mflux-cv's
+    /// shared parser and absent upstream — so an install can accept the command and
+    /// reject the option. Sending one that isn't there is not a no-op: argparse
+    /// rejects the whole run, which is exactly how the Ideogram `--cfg-end` failure
+    /// behaved.
+    ///
+    /// Resolved by reading the installed sources rather than running `--help`, which
+    /// costs about a second per CLI: the flags are plain string literals in the
+    /// parser files, and the answer is cached per install.
+    func accepts(flag: String) -> Bool {
+        Self.flags(forBinaryDir: binaryDir).contains(flag)
+    }
+
+    private static let flagCacheLock = NSLock()
+    private nonisolated(unsafe) static var flagCache: [String: Set<String>] = [:]
+
+    private static func flags(forBinaryDir dir: String) -> Set<String> {
+        flagCacheLock.lock()
+        defer { flagCacheLock.unlock() }
+        if let cached = flagCache[dir] { return cached }
+        let scanned = scanFlags(binaryDir: dir)
+        flagCache[dir] = scanned
+        return scanned
+    }
+
+    /// Collects every `"--flag"` literal declared in the install's argument parsers:
+    /// the shared one, plus each model's own CLI, since options like the ControlNet
+    /// depth input are declared next to the command that takes them.
+    private static func scanFlags(binaryDir: String) -> Set<String> {
+        guard let packageRoot = packageRoot(binaryDir: binaryDir) else { return [] }
+        let fm = FileManager.default
+        var sources: [URL] = []
+        let sharedParser = packageRoot.appendingPathComponent("cli/parser")
+        if let items = try? fm.contentsOfDirectory(at: sharedParser, includingPropertiesForKeys: nil) {
+            sources += items.filter { $0.pathExtension == "py" }
+        }
+        let models = packageRoot.appendingPathComponent("models")
+        if let families = try? fm.contentsOfDirectory(at: models, includingPropertiesForKeys: nil) {
+            for family in families {
+                let cliDir = family.appendingPathComponent("cli")
+                if let items = try? fm.contentsOfDirectory(at: cliDir, includingPropertiesForKeys: nil) {
+                    sources += items.filter { $0.pathExtension == "py" }
+                }
+            }
+        }
+
+        var found = Set<String>()
+        let pattern = try? NSRegularExpression(pattern: #""(--[a-z0-9][a-z0-9-]*)""#)
+        for url in sources {
+            guard let text = try? String(contentsOf: url, encoding: .utf8), let pattern else { continue }
+            let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+            for match in pattern.matches(in: text, range: range) {
+                if let r = Range(match.range(at: 1), in: text) { found.insert(String(text[r])) }
+            }
+        }
+        return found
+    }
+
+    /// The installed `mflux` package directory, reached through the console script's
+    /// interpreter the same way the distribution name is.
+    private static func packageRoot(binaryDir: String) -> URL? {
+        let script = binaryDir + "/mflux-generate-flux2"
+        guard let data = FileManager.default.contents(atPath: script),
+              let head = String(data: data.prefix(512), encoding: .utf8),
+              let shebang = head.split(separator: "\n").first, shebang.hasPrefix("#!")
+        else { return nil }
+        let interpreter = String(shebang.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+        let root = URL(fileURLWithPath: interpreter).deletingLastPathComponent().deletingLastPathComponent()
+        let lib = root.appendingPathComponent("lib")
+        guard let pythons = try? FileManager.default.contentsOfDirectory(atPath: lib.path) else { return nil }
+        for python in pythons {
+            let sitePackages = lib.appendingPathComponent(python).appendingPathComponent("site-packages")
+            let installed = sitePackages.appendingPathComponent("mflux")
+            if FileManager.default.fileExists(atPath: installed.appendingPathComponent("cli").path) {
+                return installed
+            }
+            // An editable install leaves no package here, only a .pth naming the source
+            // root it was installed from — which is exactly how a checkout of the fork
+            // is set up, so skipping this would report an editable install as having no
+            // options at all.
+            if let editable = editableRoot(sitePackages: sitePackages) { return editable }
+        }
+        return nil
+    }
+
+    private static func editableRoot(sitePackages: URL) -> URL? {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: sitePackages.path) else { return nil }
+        for entry in entries where entry.hasSuffix(".pth") && entry.lowercased().hasPrefix("mflux") {
+            guard let text = try? String(contentsOf: sitePackages.appendingPathComponent(entry), encoding: .utf8)
+            else { continue }
+            for line in text.split(whereSeparator: \.isNewline) {
+                let root = URL(fileURLWithPath: String(line).trimmingCharacters(in: .whitespaces))
+                    .appendingPathComponent("mflux")
+                if FileManager.default.fileExists(atPath: root.appendingPathComponent("cli").path) {
+                    return root
+                }
+            }
+        }
+        return nil
+    }
+
     // MARK: - Probing
 
     /// Inspects `dir` and returns a backend when it holds a usable mflux install.

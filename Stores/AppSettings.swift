@@ -202,6 +202,13 @@ class AppSettings {
         MfluxBackend.discover(configured: mfluxBinaryDir)
     }
 
+    /// True when the selected install accepts this CLI option. Callers must gate on
+    /// this before emitting a flag that only some installs declare, since a missing
+    /// one makes argparse reject the entire run rather than being ignored.
+    func acceptsFlag(_ flag: String) -> Bool {
+        backend?.accepts(flag: flag) ?? false
+    }
+
     /// True when the selected backend ships the CLI this model generates through.
     /// Models are still listed when unsupported, labelled with what they need, so
     /// the app's capabilities stay discoverable rather than silently disappearing.
