@@ -17,9 +17,7 @@ nonisolated enum UvInstaller {
     }
 
     static var installPath: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("MLXBits Image Studio/bin/uv")
+        AppPaths.applicationSupport.appendingPathComponent("bin/uv")
     }
 
     static func install() async throws -> String {

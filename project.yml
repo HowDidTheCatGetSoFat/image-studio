@@ -1,6 +1,6 @@
 name: MLXBits Image Studio
 options:
-  bundleIdPrefix: com.mlxbits
+  bundleIdPrefix: com.howdidthecatgetsofat
   deploymentTarget:
     macOS: "26.0"
   xcodeVersion: "26.0"
@@ -54,8 +54,8 @@ targets:
     info:
       path: Resources/Info.plist
       properties:
-        CFBundleName: MLXBits Image Studio
-        CFBundleIdentifier: com.mlxbits.image-studio
+        CFBundleName: Image Studio CV
+        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSMinimumSystemVersion: "26.0"
@@ -97,8 +97,8 @@ targets:
         basedOnDependencyAnalysis: false
     settings:
       base:
-        PRODUCT_NAME: "MLXBits Image Studio"
-        PRODUCT_BUNDLE_IDENTIFIER: com.mlxbits.image-studio
+        PRODUCT_NAME: "Image Studio CV"
+        PRODUCT_BUNDLE_IDENTIFIER: com.howdidthecatgetsofat.image-studio
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   MLXBits Image StudioTests:
@@ -110,7 +110,7 @@ targets:
       - target: MLXBits Image Studio
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.mlxbits.image-studio.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.howdidthecatgetsofat.image-studio.tests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:

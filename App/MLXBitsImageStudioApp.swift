@@ -63,7 +63,7 @@ struct MLXBitsImageStudioApp: App {
             AboutCommands()
         }
 
-        Window("About MLXBits Image Studio", id: AboutCommands.windowID) {
+        Window("About \(AppPaths.displayName)", id: AboutCommands.windowID) {
             AboutView()
                 .environment(updateChecker)
         }
@@ -117,7 +117,7 @@ struct AboutCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About MLXBits Image Studio") {
+            Button("About \(AppPaths.displayName)") {
                 openWindow(id: Self.windowID)
             }
         }

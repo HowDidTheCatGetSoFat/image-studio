@@ -39,9 +39,7 @@ struct IdeogramPromptConfig {
 
 extension IdeogramPromptConfig {
     static var userConfigURL: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return appSupport
-            .appendingPathComponent("MLXBits Image Studio", isDirectory: true)
+        AppPaths.applicationSupport
             .appendingPathComponent("ideogram_caption_prompt.md")
     }
 

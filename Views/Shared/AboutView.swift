@@ -16,7 +16,7 @@ struct AboutView: View {
             }
 
             VStack(spacing: 4) {
-                Text("MLXBits Image Studio")
+                Text(AppPaths.displayName)
                     .font(.title2.bold())
                 // Debug builds carry the in-repo MARKETING_VERSION, which trails
                 // the latest tag, so the number (and any update check against it)
