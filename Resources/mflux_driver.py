@@ -400,14 +400,21 @@ def _generate_kwargs(req, seed, prompt):
     if family == "flux2":
         if req.get("edit_image_paths"):
             # The edit model takes its references instead of a single img2img source.
+            paths = req["edit_image_paths"]
+            width, height = req["width"], req["height"]
+            if req.get("match_source_dimensions") and paths:
+                # The CLI gets this by leaving --width/--height at their "auto"
+                # default and resolving against the primary reference; here the
+                # size has to be resolved explicitly, from the same image.
+                width, height = _resolved_dimensions(paths[0])
             return {
                 "seed": seed,
                 "prompt": prompt,
                 "num_inference_steps": req["steps"],
-                "height": req["height"],
-                "width": req["width"],
+                "height": height,
+                "width": width,
                 "guidance": req["guidance"],
-                "image_paths": req["edit_image_paths"],
+                "image_paths": paths,
             }
         return {
             "seed": seed,
@@ -437,6 +444,7 @@ def _generate_kwargs(req, seed, prompt):
                 "negative_prompt": req.get("negative_prompt"),
                 "image_path": None if precomputed else hint,
                 "depth_image_path": hint if precomputed else None,
+                "scheduler": req.get("scheduler"),
             }
         return {
             "seed": seed,
@@ -448,6 +456,8 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
+            # None is the CLI's own default, which Krea2 resolves to er_sde.
+            "scheduler": req.get("scheduler"),
         }
     if family == "z_image":
         if req.get("controls"):
@@ -488,6 +498,8 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
+            # "linear" is what the CLI's parser resolves to with no schedule flag.
+            "sigma_schedule": req.get("sigma_schedule") or "linear",
         }
     if family == "qwen":
         if req.get("edit_image_paths"):
@@ -593,22 +605,25 @@ def _is_fibo_edit_rmbg(req):
     return "rmbg" in req.get("model_variant_raw", "")
 
 
-def _fibo_edit_dimensions(req):
-    """Output size for an edit run. The app sends a fraction of the source (or
-    nothing for full size); mflux's own resolver turns that into pixels, snapped
-    the same way the CLI does, so both paths render at identical dimensions."""
+def _resolved_dimensions(reference_path, scale=None):
+    """Output size derived from a reference image: the whole size, or a fraction of
+    it. mflux's own resolver turns that into pixels, snapped the way the CLI does,
+    so an app run and a CLI run land on identical dimensions."""
     from mflux.utils.dimension_resolver import DimensionResolver
     from mflux.utils.scale_factor import ScaleFactor
 
-    scale = req.get("edit_scale")
     width = ScaleFactor(value=scale) if scale else ScaleFactor(value=1)
     # Height stays at the "auto" scale of 1 exactly as the CLI leaves it, which the
     # resolver reads as "follow the width's scale" and keeps the aspect exact.
     return DimensionResolver.resolve(
         width=width,
         height=ScaleFactor(value=1),
-        reference_image_path=req["image_path"],
+        reference_image_path=reference_path,
     )
+
+
+def _fibo_edit_dimensions(req):
+    return _resolved_dimensions(req["image_path"], req.get("edit_scale"))
 
 
 def _fibo_vlm(warm, req):

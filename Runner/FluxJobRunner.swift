@@ -129,6 +129,10 @@ enum FluxRunnerSpec: JobRunnerSpec {
             // to ride along or the setting only takes effect on the CLI path.
             vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
             editImagePaths: job.isEditMode ? job.editImagePaths : nil,
+            // On the CLI path this is expressed by omitting --width/--height; an
+            // explicit request has no such gap, so the driver is told to resolve the
+            // size from the primary reference the way the CLI's default does.
+            matchSourceDimensions: job.isEditMode && job.matchSourceDimensions ? true : nil,
             modelVariantRaw: job.model.rawValue,
             modelLabel: job.model.displayName
         )

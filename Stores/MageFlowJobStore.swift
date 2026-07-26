@@ -59,6 +59,9 @@ final class MageFlowJobStore {
                 lowRam: batchJob.lowRam,
                 editImagePaths: batchJob.editImagePaths,
                 maxSize: batchJob.maxSize,
+                renormalization: batchJob.renormalization,
+                imagePath: batchJob.imagePath,
+                imageStrength: batchJob.imageStrength,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

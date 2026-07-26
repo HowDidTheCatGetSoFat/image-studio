@@ -145,6 +145,9 @@ enum ZImageRunnerSpec: JobRunnerSpec {
                 }
                 : nil,
             controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
+            // Union ControlNet takes a scheduler instead, and mflux never forwards a
+            // sigma schedule into it, so it is sent only on the plain path.
+            sigmaSchedule: job.hasControls ? nil : job.sigmaSchedule,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
@@ -162,12 +165,10 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         args += ["--prompt", job.prompt]
         args += ["--width", "\(job.width)", "--height", "\(job.height)"]
         args += ["--steps", "\(job.steps)"]
-        // Mutually exclusive store_true flags upstream; the app carries the resolved
-        // name and sends the matching one. Where the steps sit on the sigma curve
-        // matters most on a 9-step distilled model.
-        if let schedule = job.sigmaSchedule, settings.acceptsFlag("--\(schedule)") {
-            args.append("--\(schedule)")
-        }
+        // No sigma schedule here: the ControlNet CLI parses those flags (they come
+        // from the shared image-generator parser) but hands its model a `scheduler`
+        // and never forwards the schedule, so sending one would only look like it did
+        // something. The panel disables the picker for the same reason.
         args += ["--output", ctx.outputFile]
 
         if job.seeds.isEmpty {

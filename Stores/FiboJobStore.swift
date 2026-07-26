@@ -61,6 +61,8 @@ final class FiboJobStore {
                 editScale: batchJob.editScale,
                 imagePath: batchJob.imagePath,
                 imageStrength: batchJob.imageStrength,
+                maskPath: batchJob.maskPath,
+                emitMatte: batchJob.emitMatte,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

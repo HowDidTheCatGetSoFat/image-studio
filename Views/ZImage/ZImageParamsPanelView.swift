@@ -18,6 +18,12 @@ struct ZImageParamsPanelView: View {
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
+    /// True once the control stack holds something the run will actually use, which
+    /// routes the job to the Union ControlNet pipeline.
+    private var usesControlNet: Bool {
+        params.controls.contains { $0.isValid }
+    }
+
     /// Learned-time estimate for the current Z-Image configuration.
     private var estimate: TimingStore.Estimate? {
         timing.estimate(
@@ -136,18 +142,29 @@ struct ZImageParamsPanelView: View {
                 + "at the end for finer detail, cosine spreads them toward both extremes, "
                 + "exponential spaces them logarithmically."
         ) {
-            Picker("", selection: Binding(
-                get: { params.sigmaSchedule ?? "default" },
-                set: { params.sigmaSchedule = $0 == "default" ? nil : $0 }
-            )) {
-                Text("Default").tag("default")
-                Text("Karras").tag("karras")
-                Text("Cosine").tag("cosine")
-                Text("Exponential").tag("exponential")
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("", selection: Binding(
+                    get: { params.sigmaSchedule ?? "default" },
+                    set: { params.sigmaSchedule = $0 == "default" ? nil : $0 }
+                )) {
+                    Text("Default").tag("default")
+                    Text("Karras").tag("karras")
+                    Text("Cosine").tag("cosine")
+                    Text("Exponential").tag("exponential")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Sigma schedule")
+                // The Union ControlNet pipeline takes a scheduler and never receives a
+                // sigma schedule, so the control would be a promise nothing keeps.
+                .disabled(usesControlNet)
+
+                if usesControlNet {
+                    Text("Not used with ControlNet.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityLabel("Sigma schedule")
         }
 
         if !params.isTurbo {

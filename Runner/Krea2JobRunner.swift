@@ -131,6 +131,9 @@ enum Krea2RunnerSpec: JobRunnerSpec {
                 }
                 : nil,
             controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
+            // Same rule as the CLI path: only a deliberate pick is sent, since mflux
+            // resolves nil and "linear" alike to er_sde.
+            scheduler: job.scheduler == "euler" ? "euler" : nil,
             controlnetPath: job.hasControls ? settings.krea2DepthControlnetPath : nil,
             depthIsPrecomputed: job.hasControls ? job.depthIsPrecomputed : nil,
             modelVariantRaw: FluxModelVariant.krea2.rawValue,

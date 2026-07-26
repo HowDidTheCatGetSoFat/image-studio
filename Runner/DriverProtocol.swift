@@ -85,6 +85,14 @@ struct DriverGenerateRequest: Codable {
     var controlnetStrength: Double?
     /// Multi-image conditioning for the edit variants, in order.
     var editImagePaths: [String]?
+    /// FLUX.2 Edit: render at the primary reference's own size. The CLI gets this by
+    /// leaving `--width/--height` at their "auto" default, which has no equivalent in
+    /// an explicit request, so the driver resolves the size from that image instead.
+    var matchSourceDimensions: Bool?
+    /// Krea 2 sampler ("euler"; nil leaves mflux's er_sde default) and Z-Image sigma
+    /// schedule ("karras" / "cosine" / "exponential"; nil means linear).
+    var scheduler: String?
+    var sigmaSchedule: String?
     /// FIBO Edit: optional mask marking the region to edit, and the fraction of the
     /// source resolution to generate at (the driver resolves the pixel size from the
     /// source image exactly as the CLI's `--width 0.5x` does).
