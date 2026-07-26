@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Reads the true pixel dimensions (not point size) of the image at `path`.
-private func seedVR2PixelSize(ofImageAt path: String) -> CGSize? {
+/// Reads the true pixel dimensions (not point size) of the image at `path`. A pure
+/// header read with no shared state, so it is callable off the main actor: the sheet
+/// measures the source on a detached task rather than blocking the interface.
+private nonisolated func seedVR2PixelSize(ofImageAt path: String) -> CGSize? {
     guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
           let w = props[kCGImagePropertyPixelWidth] as? Int,
@@ -247,14 +249,27 @@ struct SeedVR2UpscaleSheet: View {
         return (sources.first?.path as NSString?)?.lastPathComponent ?? ""
     }
 
+    /// What SeedVR2 will actually produce for a source of this size. A shortest-edge
+    /// target overrides the scale factor, so the projection has to follow whichever mode
+    /// is active. Both the preview label and the job's recorded dimensions come from
+    /// here, so they cannot disagree with each other or with the result.
+    private func projectedSize(for size: CGSize) -> (width: Int, height: Int) {
+        let sourceW = Int(size.width)
+        let sourceH = Int(size.height)
+        guard shortEdge > 0, sourceW > 0, sourceH > 0 else {
+            return (sourceW * scale, sourceH * scale)
+        }
+        let factor = Double(shortEdge) / Double(min(sourceW, sourceH))
+        return (Int((Double(sourceW) * factor).rounded()), Int((Double(sourceH) * factor).rounded()))
+    }
+
     private var resultDimsLabel: String {
         // Per-image dimensions vary across a batch, so only preview them for a
         // single source; a batch just notes how many images will be upscaled.
         if isBatch { return "\(sources.count) images" }
         guard let size = sourceSize else { return "" }
-        let w = Int(size.width) * scale
-        let h = Int(size.height) * scale
-        return "\(Int(size.width))×\(Int(size.height)) → \(w)×\(h)"
+        let projected = projectedSize(for: size)
+        return "\(Int(size.width))×\(Int(size.height)) → \(projected.width)×\(projected.height)"
     }
 
     init(
@@ -297,8 +312,9 @@ struct SeedVR2UpscaleSheet: View {
         // to every image; seed -1 lets the runner pick a fresh random seed per job.
         let jobs = sources.map { source -> SeedVR2Job in
             let size = seedVR2PixelSize(ofImageAt: source.path)
-            let outW = size.map { Int($0.width) * scale } ?? 0
-            let outH = size.map { Int($0.height) * scale } ?? 0
+            let projected = size.map { projectedSize(for: $0) }
+            let outW = projected?.width ?? 0
+            let outH = projected?.height ?? 0
             return SeedVR2Job(
                 sourcePath: source.path,
                 scale: scale,

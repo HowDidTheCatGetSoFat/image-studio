@@ -112,6 +112,7 @@ struct ContentView: View {
         paths.formUnion(qwenParams.editImagePaths)
         if !fiboParams.imagePath.isEmpty { paths.insert(fiboParams.imagePath) }
         if !fiboParams.maskPath.isEmpty { paths.insert(fiboParams.maskPath) }
+        paths.formUnion(mageFlowParams.editImagePaths)
         return paths
     }
 
@@ -1273,6 +1274,10 @@ struct ContentView: View {
     }
 
     private func applyMageFlow(_ meta: MageFlowMetadata, newSeed: Bool) {
+        // Arm the guard before the picker moves: the model onChange calls
+        // adoptVariant, which realigns step and guidance defaults over the metadata
+        // being applied. Krea 2, Z-Image and Qwen already do this.
+        suppressModelResetOnApply = params.model != meta.resolvedVariant
         params.model = meta.resolvedVariant
         mageFlowParams.apply(metadata: meta, newSeed: newSeed)
     }
@@ -1284,6 +1289,10 @@ struct ContentView: View {
     }
 
     private func applyFibo(_ meta: FiboMetadata, newSeed: Bool) {
+        // Arm the guard before the picker moves: the model onChange calls
+        // adoptVariant, which realigns step and guidance defaults over the metadata
+        // being applied. Krea 2, Z-Image and Qwen already do this.
+        suppressModelResetOnApply = params.model != meta.resolvedVariant
         params.model = meta.resolvedVariant
         fiboParams.apply(metadata: meta, newSeed: newSeed)
     }

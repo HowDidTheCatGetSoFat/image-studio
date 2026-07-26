@@ -309,7 +309,7 @@ def _construct_model(req):
         return MageFlow(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     if family == "qwen":
         # The app always sends a repo ID or saved-weights path as the model.
-        if req.get("edit_image_paths"):
+        if _is_edit_variant(req):
             from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
 
             return QwenImageEdit(
@@ -397,7 +397,7 @@ def _load_model(req):
 # Arguments only our mflux fork's generate_image accepts. Published mflux raises on an
 # unexpected keyword rather than ignoring it, so these are passed only when asked for,
 # and dropped with a visible note if the installed backend has no parameter for them.
-FORK_ONLY_KWARGS = ("cfg_end", "sigma_schedule")
+FORK_ONLY_KWARGS = ("cfg_end", "sigma_schedule", "max_size", "renormalization")
 
 
 def _optional(req, key):
@@ -540,11 +540,11 @@ def _generate_kwargs(req, seed, prompt):
             **_optional(req, "sigma_schedule"),
         }
     if family == "qwen":
-        if req.get("edit_image_paths"):
+        if _is_edit_variant(req):
             return {
                 "seed": seed,
                 "prompt": prompt,
-                "image_paths": req["edit_image_paths"],
+                "image_paths": req.get("edit_image_paths") or [],
                 "num_inference_steps": req["steps"],
                 "height": req["height"],
                 "width": req["width"],
@@ -565,13 +565,13 @@ def _generate_kwargs(req, seed, prompt):
             "scheduler": "linear",
         }
     if family == "mage_flow":
-        if req.get("edit_image_paths"):
+        if _is_edit_variant(req):
             # Sized from the references, so no width/height — --max-size caps the
             # longest edge and the shorter one follows their aspect.
             return {
                 "seed": seed,
                 "prompt": prompt,
-                "image_paths": req["edit_image_paths"],
+                "image_paths": req.get("edit_image_paths") or [],
                 "num_inference_steps": req["steps"],
                 "max_size": req.get("max_size"),
                 "guidance": req["guidance"],
@@ -635,6 +635,14 @@ def _generate_kwargs(req, seed, prompt):
         # when the Settings slider is actually set.
         **_optional(req, "cfg_end"),
     }
+
+
+def _is_edit_variant(req):
+    """True when the app picked an edit checkpoint. Both the model construction and the
+    generate kwargs key off THIS, never off the reference list: an edit variant that
+    arrived without references would otherwise build the edit class and then be handed
+    text-to-image arguments."""
+    return "edit" in req.get("model_variant_raw", "")
 
 
 def _is_fibo_edit(req):

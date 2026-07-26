@@ -103,18 +103,34 @@ nonisolated enum MfluxInstaller {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errPipe
         process.environment = buildEnv()
-        do { try process.run() } catch {
-            throw InstallError.mfluxInstallFailed("\(step): \(error.localizedDescription)")
+        // A pip install of several gigabytes holds this for minutes, so the blocking
+        // part runs on a GCD thread instead of parking one of Swift concurrency's
+        // cooperative workers for the whole child lifetime.
+        let result: Result<Void, Error> = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do { try process.run() } catch {
+                    continuation.resume(
+                        returning: .failure(
+                            InstallError.mfluxInstallFailed("\(step): \(error.localizedDescription)")
+                        )
+                    )
+                    return
+                }
+                // Drain stderr *before* waiting: uv can emit more than the 64 KB pipe
+                // buffer, and a child blocked writing to a full, unread pipe never
+                // exits (deadlock).
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    let msg = String(data: errData, encoding: .utf8)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? "Unknown error"
+                    continuation.resume(returning: .failure(InstallError.mfluxInstallFailed("\(step): \(msg)")))
+                    return
+                }
+                continuation.resume(returning: .success(()))
+            }
         }
-        // Drain stderr *before* waiting: uv can emit more than the 64 KB pipe buffer,
-        // and a child blocked writing to a full, unread pipe never exits (deadlock).
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let msg = String(data: errData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "Unknown error"
-            throw InstallError.mfluxInstallFailed("\(step): \(msg)")
-        }
+        try result.get()
     }
 
     private static func resolveUv() -> String? {

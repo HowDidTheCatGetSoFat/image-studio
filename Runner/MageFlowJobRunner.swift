@@ -23,6 +23,13 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
     /// The RL/base variants run classifier-free guidance and honor a negative
     /// prompt; distilled Turbo runs at guidance 1.0 (no CFG), so its negative
     /// prompt has no effect and is dropped.
+    /// The reference images an edit job actually conditions on. Empty entries are
+    /// dropped: they reach mflux as unreadable paths, and the CLI's `nargs="+"` turns an
+    /// empty list into an argparse failure rather than a usable message.
+    private static func referenceImages(for job: MageFlowJob) -> [String] {
+        job.editImagePaths.filter { !$0.isEmpty }
+    }
+
     private static func negativePromptArg(for job: MageFlowJob) -> String? {
         guard !job.isTurbo else { return nil }
         let trimmed = job.negativePrompt.trimmingCharacters(in: .whitespaces)
@@ -118,9 +125,14 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue,
             cacheLimitGb: settings.mlxCacheLimitGB,
-            editImagePaths: job.modelVariant.isMageFlowEdit ? job.editImagePaths : nil,
-            maxSize: job.modelVariant.isMageFlowEdit ? job.maxSize : nil,
-            renormalization: job.renormalization && !job.modelVariant.isMageFlowTurbo,
+            editImagePaths: job.modelVariant.isMageFlowEdit ? referenceImages(for: job) : nil,
+            // Gated exactly like the CLI path. The warm driver hands these straight to
+            // generate_image, and a backend without the parameter raises rather than
+            // ignoring it, so an ungated send is the same dead run by another route.
+            maxSize: (job.modelVariant.isMageFlowEdit && settings.acceptsFlag("--max-size")) ? job.maxSize : nil,
+            renormalization: job.renormalization
+                && !job.modelVariant.isMageFlowTurbo
+                && settings.acceptsFlag("--renormalization"),
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
@@ -141,7 +153,13 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
             // The edit CLI conditions on the references and sizes the result from them,
             // so it takes neither --width nor --height; --max-size caps the longest edge
             // and the shorter one follows the reference's aspect.
-            args += ["--image-paths"] + job.editImagePaths
+            // `--image-paths` is nargs="+": emitting the flag with nothing after it
+            // fails the whole run at argparse, so an empty list drops the flag and lets
+            // the CLI report the missing input itself.
+            let refs = referenceImages(for: job)
+            if !refs.isEmpty {
+                args += ["--image-paths"] + refs
+            }
             if let maxSize = job.maxSize {
                 args += ["--max-size", "\(maxSize)"]
             }

@@ -153,7 +153,14 @@ enum FiboVLMRunner {
         return try await withTaskCancellationHandler {
             var output = ""
             for await chunk in stream { output += chunk }
-            process.waitUntilExit()
+            // The stream finishes from terminationHandler, so this is normally instant,
+            // but it is still a blocking call: keep it off the cooperative pool.
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    process.waitUntilExit()
+                    continuation.resume()
+                }
+            }
             if Task.isCancelled { throw CancellationError() }
             return (output, process.terminationStatus)
         } onCancel: {

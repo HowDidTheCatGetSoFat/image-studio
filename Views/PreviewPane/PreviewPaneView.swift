@@ -167,18 +167,12 @@ struct PreviewPaneView: View {
                             onApplySettings: onApplyMageFlowSettings
                         )
                     case let .failed(msg):
-                        VStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.largeTitle)
-                                .foregroundStyle(.orange)
-                            Text(msg)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                        }
-                    case .cancelled, .pending:
+                        logFailedView(message: msg, log: job.log)
+                    case .cancelled:
                         cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
                     }
 
                 case let .activeQwenJob(job):
@@ -194,19 +188,13 @@ struct PreviewPaneView: View {
                         )
 
                     case let .failed(msg):
-                        VStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.largeTitle)
-                                .foregroundStyle(.orange)
-                            Text(msg)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                        }
+                        logFailedView(message: msg, log: job.log)
 
-                    case .cancelled, .pending:
+                    case .cancelled:
                         cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
                     }
 
                 case let .activeFiboJob(job):
@@ -222,19 +210,13 @@ struct PreviewPaneView: View {
                         )
 
                     case let .failed(msg):
-                        VStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.largeTitle)
-                                .foregroundStyle(.orange)
-                            Text(msg)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                        }
+                        logFailedView(message: msg, log: job.log)
 
-                    case .cancelled, .pending:
+                    case .cancelled:
                         cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
                     }
 
                 case let .activeSeedVR2Job(job):
@@ -523,6 +505,51 @@ struct PreviewPaneView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    /// Queue and failure views for the families added by this fork. They take strings
+    /// rather than a job so one pair covers Mage Flow, Qwen and FIBO. The failure view
+    /// shows the log, which for these families carries the argparse rejection or the
+    /// missing-CLI message that says what to actually do about it.
+    private func queuedView(name: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "clock")
+                .font(.system(size: 40))
+                .foregroundStyle(.tertiary)
+            Text("Waiting in queue")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            Text(name)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func logFailedView(message: String, log: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                Text("Generation failed")
+                    .font(.headline)
+                Spacer()
+            }
+            .padding()
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(log.isEmpty ? message : log)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    Color.clear.frame(height: 1).id("errEnd")
+                }
+                .onAppear { proxy.scrollTo("errEnd") }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func pendingView(job: FluxJob) -> some View {

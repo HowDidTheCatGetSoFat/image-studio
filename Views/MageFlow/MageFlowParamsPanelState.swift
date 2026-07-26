@@ -31,6 +31,12 @@ struct MageFlowFormState: Codable {
         guidance = (try? c.decode(Double.self, forKey: .guidance)) ?? 1.0
         quantize = (try? c.decode(Int.self, forKey: .quantize)) ?? 8
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
+        // The edit half of the family. Left out when the edit variants were added, so a
+        // saved reference list, size cap and renormalization toggle were encoded on
+        // quit and thrown away on the next launch.
+        editImagePaths = (try? c.decode([String].self, forKey: .editImagePaths)) ?? []
+        maxSize = try? c.decode(Int.self, forKey: .maxSize)
+        renormalization = (try? c.decode(Bool.self, forKey: .renormalization)) ?? false
     }
 }
 
