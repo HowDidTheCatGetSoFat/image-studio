@@ -229,6 +229,7 @@ nonisolated struct MfluxBackend: Identifiable, Hashable {
         case .zimageTurbo: "mflux-generate-z-image-turbo"
         case .zimage: "mflux-generate-z-image"
         case .mageFlowTurbo, .mageFlow, .mageFlowBase: "mflux-generate-mage-flow"
+        case .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: "mflux-generate-mage-flow-edit"
         case .qwenImage: "mflux-generate-qwen"
         case .qwenImageEdit: "mflux-generate-qwen-edit"
         case .fibo, .fiboLite: "mflux-generate-fibo"

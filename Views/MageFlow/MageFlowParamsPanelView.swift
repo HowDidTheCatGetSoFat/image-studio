@@ -57,6 +57,34 @@ struct MageFlowParamsPanelView: View {
             }
         }
 
+        if params.isEditVariant {
+            Divider()
+            SectionContainerView(
+                title: "Reference Images",
+                info: "One or more images the edit conditions on. Order matters: list the "
+                    + "primary subject first. Drag rows to reorder. The output is sized from "
+                    + "the references, so there is no canvas to pick."
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ReferenceImagesField(paths: $params.editImagePaths)
+                    HStack {
+                        Text("Longest edge").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: { params.maxSize ?? 0 },
+                            set: { params.maxSize = $0 == 0 ? nil : $0 }
+                        )) {
+                            Text("Model default").tag(0)
+                            Text("1024 px").tag(1024)
+                            Text("1536 px").tag(1536)
+                            Text("2048 px").tag(2048)
+                        }
+                        .pickerStyle(.menu).labelsHidden().frame(width: 150)
+                    }
+                }
+            }
+        }
+
         Divider()
 
         SectionContainerView(
@@ -75,10 +103,14 @@ struct MageFlowParamsPanelView: View {
 
         Divider()
 
-        SectionContainerView(title: nil, info: nil) {
-            VStack(alignment: .leading, spacing: 6) {
-                DimensionPickerView(width: $params.width, height: $params.height, constraints: .zimage)
-                GenerationEstimateView(estimate: estimate, width: params.width, height: params.height)
+        // The edit CLI sizes the result from the references (it takes no --width or
+        // --height), so a canvas picker there would be a control that does nothing.
+        if !params.isEditVariant {
+            SectionContainerView(title: nil, info: nil) {
+                VStack(alignment: .leading, spacing: 6) {
+                    DimensionPickerView(width: $params.width, height: $params.height, constraints: .zimage)
+                    GenerationEstimateView(estimate: estimate, width: params.width, height: params.height)
+                }
             }
         }
 

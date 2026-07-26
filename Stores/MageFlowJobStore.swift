@@ -57,6 +57,8 @@ final class MageFlowJobStore {
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
                 lowRam: batchJob.lowRam,
+                editImagePaths: batchJob.editImagePaths,
+                maxSize: batchJob.maxSize,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

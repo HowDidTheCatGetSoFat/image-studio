@@ -212,6 +212,8 @@ nonisolated struct MageFlowMetadata: Codable {
             height: job.height,
             quantize: job.quantize,
             lowRam: job.lowRam,
+            editImagePaths: job.editImagePaths.isEmpty ? nil : job.editImagePaths,
+            maxSize: job.maxSize,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             board: job.board.isEmpty ? nil : job.board,
@@ -234,6 +236,10 @@ nonisolated struct MageFlowMetadata: Codable {
     var quantize: Int
     /// Low RAM in force for the run; optional so older sidecars decode.
     var lowRam: Bool?
+    /// Mage Flow Edit: the reference images the edit conditioned on, in order,
+    /// and the longest-edge cap. Optional so older sidecars decode.
+    var editImagePaths: [String]?
+    var maxSize: Int?
     var imagePath: String?
     var imageStrength: Double?
     var board: String?

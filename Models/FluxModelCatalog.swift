@@ -12,6 +12,12 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     case mageFlowTurbo = "mage-flow-turbo"
     case mageFlow = "mage-flow"
     case mageFlowBase = "mage-flow-base"
+    /// Mage Flow Edit — the multi-reference edit half of the family, one checkpoint
+    /// per txt2img sibling. Driven by `mflux-generate-mage-flow-edit`: it conditions
+    /// on one or more reference images (`--image-paths`) plus the prompt.
+    case mageFlowEditTurbo = "mage-flow-edit-turbo"
+    case mageFlowEdit = "mage-flow-edit"
+    case mageFlowEditBase = "mage-flow-edit-base"
     /// Qwen-Image (txt2img) and Qwen-Image Edit (multi-image reference edit) —
     /// two DISTINCT checkpoints selected in the picker, sharing the ``.qwen``
     /// ``ModelFamily`` and one ``QwenJob`` (which carries both the img2img and the
@@ -61,6 +67,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         builtIn + [
             .ideogram4, .krea2, .zimageTurbo, .zimage,
             .mageFlowTurbo, .mageFlow, .mageFlowBase,
+            .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase,
             .qwenImage, .qwenImageEdit,
             // .fiboEdit is deliberately absent — see the case's docs (upstream weights).
             .fibo, .fiboLite, .fiboEditRMBG,
@@ -126,12 +133,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// All Mage Flow variants (base + RL + distilled Turbo). They share the
     /// ``.mageFlow`` ``ModelFamily`` and one generation pipeline.
     var isMageFlow: Bool {
-        self == .mageFlowTurbo || self == .mageFlow || self == .mageFlowBase
+        self == .mageFlowTurbo || self == .mageFlow || self == .mageFlowBase || isMageFlowEdit
+    }
+
+    /// The multi-reference edit checkpoints specifically: they take `--image-paths`,
+    /// run a different CLI, and have no warm-driver path.
+    var isMageFlowEdit: Bool {
+        self == .mageFlowEditTurbo || self == .mageFlowEdit || self == .mageFlowEditBase
     }
 
     /// The distilled/few-step Mage Flow Turbo specifically (guidance 1.0, no CFG).
     var isMageFlowTurbo: Bool {
-        self == .mageFlowTurbo
+        self == .mageFlowTurbo || self == .mageFlowEditTurbo
     }
 
     /// Both Qwen checkpoints (txt2img + multi-image edit). They share the
@@ -201,6 +214,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "Mage Flow Turbo"
         case .mageFlow: "Mage Flow"
         case .mageFlowBase: "Mage Flow Base"
+        case .mageFlowEditTurbo: "Mage Flow Edit Turbo"
+        case .mageFlowEdit: "Mage Flow Edit"
+        case .mageFlowEditBase: "Mage Flow Edit Base"
         case .qwenImage: "Qwen-Image"
         case .qwenImageEdit: "Qwen-Image Edit"
         case .fibo: "FIBO"
@@ -212,7 +228,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     }
 
     var isDistilled: Bool {
-        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo || self == .mageFlowTurbo
+        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo || self == .mageFlowTurbo || self == .mageFlowEditTurbo
             || self == .fiboLite
     }
 
@@ -225,6 +241,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: 4 // mflux mage-flow-turbo default
         case .mageFlow: 20 // RL-enhanced default
         case .mageFlowBase: 30 // base default
+        case .mageFlowEditTurbo: 4 // mflux mage-flow-edit-turbo default
+        case .mageFlowEdit, .mageFlowEditBase: 30 // MODEL_INFERENCE_STEPS
         case .qwenImage, .qwenImageEdit: 20 // Qwen-Image reference default
         case .fibo: 50 // base FIBO typical
         case .fiboLite: 8 // distilled few-step
@@ -242,6 +260,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .zimage: 3.5 // base model classifier-free guidance
         case .mageFlowTurbo: 1.0 // turbo runs at guidance 1.0 (no CFG)
         case .mageFlow, .mageFlowBase: 5.0 // classifier-free guidance
+        case .mageFlowEditTurbo: 1.0 // distilled edit variant, no CFG
+        case .mageFlowEdit, .mageFlowEditBase: 5.0 // classifier-free guidance
         case .qwenImage: 3.5 // GUIDANCE_SCALE
         case .qwenImageEdit: 2.5 // GUIDANCE_SCALE_KONTEXT
         case .fibo: 5.0 // base FIBO typical
@@ -259,6 +279,7 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         // reject the flag outright ("--negative-prompt is not supported for FLUX.2"),
         // so offering the field only produced a hard argparse failure on every run.
         self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
+            || self == .mageFlowEdit || self == .mageFlowEditBase
             || self == .fibo || isFiboEdit
     }
 
@@ -272,7 +293,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B: 512
         case .krea2: 1024 // krea/Krea-2 qwen3vl tokenizer max_length=1024
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
-        case .mageFlowTurbo, .mageFlow, .mageFlowBase: nil // Qwen3-VL encoder, 2048-token window
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: nil // Qwen3-VL encoder, 2048-token window
         case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
         case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: nil // JSON prompt / SmolLM3 encoder
         case .ideogram4, .custom: nil
@@ -286,7 +308,8 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .ideogram4: 28.0 // FP8 checkpoint
         case .krea2: 27.0 // krea/Krea-2-Turbo (~26.6 GB bf16)
         case .zimageTurbo, .zimage: 20.0 // 6.15B DiT + Qwen3-4B encoder + VAE, bf16
-        case .mageFlowTurbo, .mageFlow, .mageFlowBase: 17.5 // ~17.5 GB bf16
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: 17.5 // ~17.5 GB bf16
         case .qwenImage, .qwenImageEdit: 58.0 // 20B DiT + Qwen2.5-VL 7B encoder + VAE, bf16
         case .fibo, .fiboLite: 24.0 // ~24 GB bf16 (DiT + SmolLM3 encoder + VAE)
         case .fiboEdit, .fiboEditRMBG: 24.0 // Fibo-Edit: ~24 GB bf16 (edit DiT + encoder + VAE)
@@ -306,6 +329,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
         case .mageFlow: "microsoft/Mage-Flow"
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .mageFlowEditTurbo: "microsoft/Mage-Flow-Edit-Turbo"
+        case .mageFlowEdit: "microsoft/Mage-Flow-Edit"
+        case .mageFlowEditBase: "microsoft/Mage-Flow-Edit-Base"
         case .qwenImage: "Qwen/Qwen-Image-2512"
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         case .fibo: "briaai/FIBO"
@@ -335,6 +361,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
         case .mageFlow: "microsoft/Mage-Flow"
         case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .mageFlowEditTurbo: "microsoft/Mage-Flow-Edit-Turbo"
+        case .mageFlowEdit: "microsoft/Mage-Flow-Edit"
+        case .mageFlowEditBase: "microsoft/Mage-Flow-Edit-Base"
         case .qwenImage: "Qwen/Qwen-Image-2512"
         case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
         case .fibo: "briaai/FIBO"
@@ -359,6 +388,9 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .mageFlowTurbo: "mage-flow-turbo"
         case .mageFlow: "microsoft--mage-flow"
         case .mageFlowBase: "mage-flow-base"
+        case .mageFlowEditTurbo: "mage-flow-edit-turbo"
+        case .mageFlowEdit: "microsoft--mage-flow-edit"
+        case .mageFlowEditBase: "mage-flow-edit-base"
         case .qwenImage: "qwen-image-2512"
         case .qwenImageEdit: "qwen-image-edit-2511"
         case .fibo: "briaai--fibo"

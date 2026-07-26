@@ -147,6 +147,27 @@ struct ModelDefaultsView: View {
                 }
                 .padding(.vertical, 2)
                 .tag(Selection.model(.mageFlowBase))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow Edit Turbo").font(.callout)
+                    Text("multi-reference edit · \(FluxModelVariant.mageFlowEditTurbo.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlowEditTurbo))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow Edit").font(.callout)
+                    Text("multi-reference edit · \(FluxModelVariant.mageFlowEdit.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlowEdit))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mage Flow Edit Base").font(.callout)
+                    Text("multi-reference edit · \(FluxModelVariant.mageFlowEditBase.defaultSteps) steps · BF16/Q8/Q4")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .tag(Selection.model(.mageFlowEditBase))
             }
             Section("Qwen") {
                 VStack(alignment: .leading, spacing: 2) {

@@ -34,6 +34,12 @@ final class MageFlowJob: Identifiable {
     /// is ~17.5 GB in bf16 on top of a Qwen3-VL encoder. Tiled decode is deliberately
     /// absent: this family's decode ignores a tiling config, so the flag would be inert.
     var lowRam: Bool
+    /// Mage Flow Edit only: the reference images the edit conditions on
+    /// (`--image-paths`). Order is meaningful — list the primary subject first.
+    var editImagePaths: [String]
+    /// Mage Flow Edit only: longest output edge (`--max-size`); the shorter edge
+    /// follows the reference's aspect. nil leaves mflux's own default in place.
+    var maxSize: Int?
     /// Optional init image for img2img. Empty string = pure text-to-image.
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
@@ -90,6 +96,8 @@ final class MageFlowJob: Identifiable {
         guidance: Double = 1.0,
         quantize: Int = 8,
         lowRam: Bool = false,
+        editImagePaths: [String] = [],
+        maxSize: Int? = nil,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         board: String = "Default",
@@ -107,6 +115,8 @@ final class MageFlowJob: Identifiable {
         self.guidance = guidance
         self.quantize = quantize
         self.lowRam = lowRam
+        self.editImagePaths = editImagePaths
+        self.maxSize = maxSize
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.board = board
@@ -121,7 +131,7 @@ final class MageFlowJob: Identifiable {
 extension MageFlowJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, lowRam, imagePath, imageStrength, board
+        case width, height, seed, seeds, steps, guidance, quantize, lowRam, editImagePaths, maxSize, imagePath, imageStrength, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -141,6 +151,8 @@ extension MageFlowJob: Codable {
             guidance: (try? c.decode(Double.self, forKey: .guidance)) ?? 1.0,
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
             lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
+            editImagePaths: (try? c.decode([String].self, forKey: .editImagePaths)) ?? [],
+            maxSize: try? c.decode(Int.self, forKey: .maxSize),
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
@@ -171,6 +183,8 @@ extension MageFlowJob: Codable {
         try c.encode(guidance, forKey: .guidance)
         try c.encode(quantize, forKey: .quantize)
         try c.encode(lowRam, forKey: .lowRam)
+        try c.encode(editImagePaths, forKey: .editImagePaths)
+        try c.encodeIfPresent(maxSize, forKey: .maxSize)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(board, forKey: .board)

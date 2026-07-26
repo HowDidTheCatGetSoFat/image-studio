@@ -29,12 +29,14 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
         return trimmed.isEmpty ? nil : job.negativePrompt
     }
 
-    static func binaryName(job _: MageFlowJob) -> String {
-        "mflux-generate-mage-flow"
+    static func binaryName(job: MageFlowJob) -> String {
+        job.modelVariant.isMageFlowEdit ? "mflux-generate-mage-flow-edit" : "mflux-generate-mage-flow"
     }
 
-    static func binaryPath(job _: MageFlowJob, settings: AppSettings) -> String {
-        BinaryDetector.mfluxGenerateMageFlow(in: settings.mfluxBinaryDir)
+    static func binaryPath(job: MageFlowJob, settings: AppSettings) -> String {
+        job.modelVariant.isMageFlowEdit
+            ? BinaryDetector.mfluxGenerateMageFlowEdit(in: settings.mfluxBinaryDir)
+            : BinaryDetector.mfluxGenerateMageFlow(in: settings.mfluxBinaryDir)
     }
 
     /// Q8/Q4: one-time mflux-save quantization pass into the cache dir. Mage Flow
@@ -84,6 +86,10 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
     }
 
     static func driverRequest(job: MageFlowJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // The edit checkpoints have no shape in the warm driver (it builds only the
+        // txt2img MageFlow) and their multi-image conditioning has no request field,
+        // so they run through the CLI — the same gate Qwen's edit variant uses.
+        guard !job.modelVariant.isMageFlowEdit else { return nil }
         // Low RAM frees the transformer and text encoder around the denoise loop,
         // the opposite of holding a model resident, so it takes the CLI path.
         guard !job.lowRam else { return nil }
@@ -131,7 +137,18 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
         if let negative = negativePromptArg(for: job) {
             args += ["--negative-prompt", negative]
         }
-        args += ["--width", "\(job.width)", "--height", "\(job.height)"]
+
+        if job.modelVariant.isMageFlowEdit {
+            // The edit CLI conditions on the references and sizes the result from them,
+            // so it takes neither --width nor --height; --max-size caps the longest edge
+            // and the shorter one follows the reference's aspect.
+            args += ["--image-paths"] + job.editImagePaths
+            if let maxSize = job.maxSize {
+                args += ["--max-size", "\(maxSize)"]
+            }
+        } else {
+            args += ["--width", "\(job.width)", "--height", "\(job.height)"]
+        }
         args += ["--steps", "\(job.steps)"]
         args += ["--guidance", String(format: "%.2f", job.guidance)]
         args += ["--output", ctx.outputFile]

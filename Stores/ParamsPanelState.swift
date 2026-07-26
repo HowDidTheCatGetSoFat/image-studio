@@ -29,7 +29,8 @@ final class ParamsPanelState {
         case .ideogram4: .ideogram4
         case .krea2: .krea2
         case .zimageTurbo, .zimage: .zimage
-        case .mageFlowTurbo, .mageFlow, .mageFlowBase: .mageFlow
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: .mageFlow
         case .qwenImage, .qwenImageEdit: .qwen
         case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: .fibo
         default: .flux

@@ -161,6 +161,7 @@
 		E9CA85A03944BAC9A4FB9BA9 /* GalleryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CB12782BB6D8B424591F3DE /* GalleryStore.swift */; };
 		EA151E1388214D8A6C203F7A /* ModelDefaultsView+MageFlowForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 775080ED95A2429A490BFF15 /* ModelDefaultsView+MageFlowForm.swift */; };
 		EA83B400F4041AFE4F5297BA /* OpenAIChatClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 985F3C0FD2619F10E9F451D5 /* OpenAIChatClient.swift */; };
+		ECF0A585EC9C2CEE85AB2234 /* ReferenceImagesField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C937BB725C4C415EFACEB8F /* ReferenceImagesField.swift */; };
 		ED4DDCD94B96DF5BCF8E8F61 /* ZImageParamsPanelState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 050EE7381BE7F16200F99AD6 /* ZImageParamsPanelState.swift */; };
 		EF113144EC0E822A2551EF74 /* ModelDefaultsView+Ideogram4Form.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4420F429A61B2BD0284305E8 /* ModelDefaultsView+Ideogram4Form.swift */; };
 		F05EFC3ABE1FE57C17649886 /* IdeogramCaptionGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B086672C5D7F5949A7B7E676 /* IdeogramCaptionGenerator.swift */; };
@@ -264,6 +265,7 @@
 		655AC8400B9B30688813DF1A /* RunnerSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerSupport.swift; sourceTree = "<group>"; };
 		6BE742047832D58C8A2B4E46 /* CompletedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletedImageView.swift; sourceTree = "<group>"; };
 		6C5A00F53C846D0792D55029 /* ModelDefaultsView+Krea2Form.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelDefaultsView+Krea2Form.swift"; sourceTree = "<group>"; };
+		6C937BB725C4C415EFACEB8F /* ReferenceImagesField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceImagesField.swift; sourceTree = "<group>"; };
 		6CB12782BB6D8B424591F3DE /* GalleryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryStore.swift; sourceTree = "<group>"; };
 		6CD54E0519CA91161F18FF31 /* BatchMenuButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchMenuButton.swift; sourceTree = "<group>"; };
 		6E00A4639F59D94241EC043B /* FiboJobRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FiboJobRunner.swift; sourceTree = "<group>"; };
@@ -409,6 +411,7 @@
 				DB287891C14528C187C1AC45 /* LogTextView.swift */,
 				620B629F83341AF0145AA278 /* NotepadView.swift */,
 				221656805C1026EDD0D6B9EA /* PassiveTextField.swift */,
+				6C937BB725C4C415EFACEB8F /* ReferenceImagesField.swift */,
 				1CAFABDBFAB1501FDEBA8F28 /* SectionCard.swift */,
 			);
 			path = Shared;
@@ -965,6 +968,7 @@
 				5B36977519A7C7F96631D131 /* QwenParamsPanelState.swift in Sources */,
 				9D9490807826D1F0B52FDBF9 /* QwenParamsPanelView.swift in Sources */,
 				D8AEB2246A33000EA13F1943 /* QwenPreviewViews.swift in Sources */,
+				ECF0A585EC9C2CEE85AB2234 /* ReferenceImagesField.swift in Sources */,
 				8FB58B2482EBD66B089B3875 /* RunnerSupport.swift in Sources */,
 				F3821108E24EEEEA9C759A95 /* ScenarioGenerator.swift in Sources */,
 				8939CD33C69686E0A6C49587 /* ScenarioGeneratorView.swift in Sources */,

@@ -13,6 +13,8 @@ struct MageFlowFormState: Codable {
     var guidance: Double = 1.0
     var quantize: Int = 8
     var board: String = ""
+    var editImagePaths: [String] = []
+    var maxSize: Int?
 
     init() {}
 
@@ -48,6 +50,8 @@ final class MageFlowParamsPanelState {
     var batchSeeds: [Int] = []
     var quantize: Int = 8
     var board: String = ""
+    var editImagePaths: [String] = []
+    var maxSize: Int?
     /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
     /// ``applyMemoryDefaults(settings:)`` — `applyDefaults` runs once at launch and
     /// `adoptVariant` early-returns when the variant is unchanged, so without that a
@@ -55,12 +59,20 @@ final class MageFlowParamsPanelState {
     var lowRam: Bool = false
 
     /// True for the distilled Turbo variant (guidance 1.0, no CFG, no negative prompt).
+    /// True for the multi-reference edit checkpoints, which take --image-paths and
+    /// size the output from the references rather than from a canvas.
+    var isEditVariant: Bool {
+        variant.isMageFlowEdit
+    }
+
     var isTurbo: Bool {
         variant.isMageFlowTurbo
     }
 
     var canGenerate: Bool {
-        !prompt.trimmingCharacters(in: .whitespaces).isEmpty
+        guard !prompt.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        // The edit CLI requires --image-paths; without one it would fail at argparse.
+        return isEditVariant ? !editImagePaths.isEmpty : true
     }
 
     /// Aligns the form to a newly-picked variant, swapping step/guidance defaults
@@ -86,6 +98,8 @@ final class MageFlowParamsPanelState {
             guidance = s.guidance
             quantize = s.quantize
             board = s.board
+            editImagePaths = s.editImagePaths
+            maxSize = s.maxSize
             seed = -1
             return
         }
@@ -116,6 +130,8 @@ final class MageFlowParamsPanelState {
         s.guidance = guidance
         s.quantize = quantize
         s.board = board
+        s.editImagePaths = editImagePaths
+        s.maxSize = maxSize
         return s
     }
 
@@ -132,6 +148,8 @@ final class MageFlowParamsPanelState {
         guidance = meta.guidance
         quantize = meta.quantize
         board = meta.board ?? ""
+        editImagePaths = meta.editImagePaths ?? []
+        maxSize = meta.maxSize
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
     }
@@ -154,6 +172,8 @@ final class MageFlowParamsPanelState {
             guidance: guidance,
             quantize: quantize,
             lowRam: lowRam,
+            editImagePaths: isEditVariant ? editImagePaths : [],
+            maxSize: isEditVariant ? maxSize : nil,
             board: board
         )
         if count > 1 {
