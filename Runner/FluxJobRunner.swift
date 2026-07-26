@@ -125,6 +125,9 @@ enum FluxRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
+            // The driver sets tiling on the resident model per request, so this needs
+            // to ride along or the setting only takes effect on the CLI path.
+            vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
             editImagePaths: job.isEditMode ? job.editImagePaths : nil,
             modelVariantRaw: job.model.rawValue,
             modelLabel: job.model.displayName
