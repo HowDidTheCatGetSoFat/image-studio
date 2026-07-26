@@ -79,6 +79,15 @@ struct DriverGenerateRequest: Codable {
     /// the plain one, so it also belongs in the fingerprint.
     var controls: [DriverControl]?
     var controlnetStrength: Double?
+    /// Multi-image conditioning for the edit variants, in order.
+    var editImagePaths: [String]?
+    /// Krea 2 depth ControlNet: the required checkpoint, and whether the hint is
+    /// already a depth map rather than a photo to estimate from.
+    var controlnetPath: String?
+    var depthIsPrecomputed: Bool?
+    /// Mage Flow Edit: longest output edge, and velocity renormalization.
+    var maxSize: Int?
+    var renormalization: Bool?
     /// App-only: `FluxModelVariant.rawValue`, compared on model-picker
     /// switches to trigger proactive eviction.
     var modelVariantRaw: String

@@ -228,10 +228,28 @@ def _construct_model(req):
     from mflux.models.common.config import ModelConfig
 
     if family == "flux2":
+        config = ModelConfig.from_name(model_name=req["model"])
+        if req.get("edit_image_paths"):
+            from mflux.models.flux2.variants.edit.flux2_klein_edit import Flux2KleinEdit
+
+            return Flux2KleinEdit(model_config=config, **kwargs)
         from mflux.models.flux2.variants import Flux2Klein
 
-        return Flux2Klein(model_config=ModelConfig.from_name(model_name=req["model"]), **kwargs)
+        return Flux2Klein(model_config=config, **kwargs)
     if family == "krea2":
+        if req.get("controls"):
+            # Krea2Depth takes the checkpoint and the merge strength at CONSTRUCTION,
+            # so a strength change reloads — the app's fingerprint covers the variant
+            # but not the value, which is the honest trade for keeping it resident.
+            from mflux.models.krea2.variants.controlnet.krea2_depth import Krea2Depth
+
+            return Krea2Depth(
+                model_config=ModelConfig.krea2(),
+                controlnet_path=req["controlnet_path"],
+                controlnet_strength=req.get("controlnet_strength", 1.0),
+                model_path=req["model"],
+                **kwargs,
+            )
         from mflux.models.krea2.variants.txt2img.krea2 import Krea2
 
         # The app always sends a repo ID or saved-weights path here.
@@ -269,6 +287,19 @@ def _construct_model(req):
         # Mage Flow selects base / RL / Turbo from model_variant_raw and does not
         # accept LoRA, so it is built with config + path + quantize only.
         variant = req.get("model_variant_raw", "mage-flow-turbo")
+        # The edit checkpoints are their own configs. Matching on "turbo"/"base" alone
+        # would send "mage-flow-edit-turbo" to the txt2img turbo config, so the edit
+        # family is resolved first.
+        if "edit" in variant:
+            if "turbo" in variant:
+                config = ModelConfig.mage_flow_edit_turbo()
+            elif "base" in variant:
+                config = ModelConfig.mage_flow_edit_base()
+            else:
+                config = ModelConfig.mage_flow_edit()
+            from mflux.models.mage_flow.variants.edit.mage_flow_edit import MageFlowEdit
+
+            return MageFlowEdit(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
         if "turbo" in variant:
             config = ModelConfig.mage_flow_turbo()
         elif "base" in variant:
@@ -277,10 +308,15 @@ def _construct_model(req):
             config = ModelConfig.mage_flow()
         return MageFlow(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     if family == "qwen":
+        # The app always sends a repo ID or saved-weights path as the model.
+        if req.get("edit_image_paths"):
+            from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
+
+            return QwenImageEdit(
+                model_config=ModelConfig.qwen_image_edit(), model_path=req["model"], **kwargs
+            )
         from mflux.models.qwen.variants.txt2img.qwen_image import QwenImage
 
-        # Only the txt2img checkpoint is driver-wired (the edit variant is CLI-only).
-        # The app always sends a repo ID or saved-weights path as the model.
         return QwenImage(model_config=ModelConfig.qwen_image(), model_path=req["model"], **kwargs)
     if family == "fibo":
         from mflux.models.fibo.variants.txt2img.fibo import FIBO
@@ -357,6 +393,17 @@ def _generate_kwargs(req, seed, prompt):
     """Per-family generate_image kwargs, mirroring each family's CLI call."""
     family = req.get("family", "flux2")
     if family == "flux2":
+        if req.get("edit_image_paths"):
+            # The edit model takes its references instead of a single img2img source.
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "guidance": req["guidance"],
+                "image_paths": req["edit_image_paths"],
+            }
         return {
             "seed": seed,
             "prompt": prompt,
@@ -369,6 +416,23 @@ def _generate_kwargs(req, seed, prompt):
             "scheduler": "flow_match_euler_discrete",
         }
     if family == "krea2":
+        if req.get("controls"):
+            # The hint reaches ONE of two arguments, exactly as on the CLI path: only
+            # the user knows whether it is a photo to estimate depth from or a map that
+            # already IS depth.
+            hint = req["controls"][0]["image_path"]
+            precomputed = bool(req.get("depth_is_precomputed"))
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+                "image_path": None if precomputed else hint,
+                "depth_image_path": hint if precomputed else None,
+            }
         return {
             "seed": seed,
             "prompt": prompt,
@@ -421,6 +485,17 @@ def _generate_kwargs(req, seed, prompt):
             "image_strength": req.get("image_strength"),
         }
     if family == "qwen":
+        if req.get("edit_image_paths"):
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_paths": req["edit_image_paths"],
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+            }
         # Qwen-Image txt2img (the only driver-wired variant): CFG + optional img2img.
         return {
             "seed": seed,
@@ -435,6 +510,19 @@ def _generate_kwargs(req, seed, prompt):
             "scheduler": "linear",
         }
     if family == "mage_flow":
+        if req.get("edit_image_paths"):
+            # Sized from the references, so no width/height — --max-size caps the
+            # longest edge and the shorter one follows their aspect.
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_paths": req["edit_image_paths"],
+                "num_inference_steps": req["steps"],
+                "max_size": req.get("max_size"),
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+                "renormalization": bool(req.get("renormalization")),
+            }
         # Mage Flow txt2img (base / RL / Turbo). No img2img. Turbo runs guidance 1.0
         # (no CFG); the RL/base variants use CFG + negative prompt.
         return {

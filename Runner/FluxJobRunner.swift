@@ -69,7 +69,11 @@ enum FluxRunnerSpec: JobRunnerSpec {
     /// need `--base-model` semantics the driver doesn't replicate — all three
     /// fall back to the CLI subprocess.
     static func driverRequest(job: FluxJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        guard !job.isEditMode, !job.lowRam, job.model != .custom else { return nil }
+        // Edit mode rides the driver as well now: its references travel on the
+        // request and the fingerprint keeps the edit model separate from txt2img.
+        // Low RAM still forces the CLI (it frees the model), and a custom repo has
+        // no known pipeline to construct warm.
+        guard !job.lowRam, job.model != .custom else { return nil }
 
         // Resolve the model argument exactly like buildArgs: override repo →
         // pre-quantized repo → locally saved weights → base repo (+ in-memory
@@ -101,7 +105,7 @@ enum FluxRunnerSpec: JobRunnerSpec {
         return DriverGenerateRequest(
             id: job.id.uuidString,
             family: "flux2",
-            fingerprint: "flux2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)",
+            fingerprint: "flux2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)|\(job.isEditMode ? "edit" : "t2i")",
             model: model,
             quantize: quantizeArg,
             loraPaths: loras.map(\.path),
@@ -121,6 +125,7 @@ enum FluxRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
+            editImagePaths: job.isEditMode ? job.editImagePaths : nil,
             modelVariantRaw: job.model.rawValue,
             modelLabel: job.model.displayName
         )

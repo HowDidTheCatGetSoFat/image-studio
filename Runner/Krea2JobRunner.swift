@@ -74,7 +74,13 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
         // Depth ControlNet has no warm-driver path (the driver builds plain t2i Krea2),
         // and uncensor rescales weights at construction — both force the CLI.
-        guard uncensor == 1.0, !job.hasControls else { return nil }
+        // Uncensor rescales weights at construction, so it still forces the CLI; the
+        // depth ControlNet no longer does — the driver builds Krea2Depth when the
+        // request carries controls, and iterating a control is exactly where
+        // reloading a 27 GB model every run was worst.
+        guard uncensor == 1.0 else { return nil }
+        // The checkpoint is required by that model and has no default.
+        guard !job.hasControls || settings.krea2DepthControlnetResolved else { return nil }
         var model = FluxModelVariant.krea2.mfluxModelID
         var quantizeArg: Int?
         if job.quantize > 0 {
@@ -99,7 +105,7 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         return DriverGenerateRequest(
             id: job.id.uuidString,
             family: "krea2",
-            fingerprint: "krea2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)",
+            fingerprint: "krea2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)|\(job.hasControls ? "depth" : "t2i")",
             model: model,
             quantize: quantizeArg,
             loraPaths: loras.map(\.path),
@@ -119,6 +125,14 @@ enum Krea2RunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
+            controls: job.hasControls
+                ? job.controls.filter(\.isValid).map {
+                    DriverControl(type: $0.type.rawValue, imagePath: $0.hintImagePath, strength: $0.strength)
+                }
+                : nil,
+            controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
+            controlnetPath: job.hasControls ? settings.krea2DepthControlnetPath : nil,
+            depthIsPrecomputed: job.hasControls ? job.depthIsPrecomputed : nil,
             modelVariantRaw: FluxModelVariant.krea2.rawValue,
             modelLabel: FluxModelVariant.krea2.displayName
         )

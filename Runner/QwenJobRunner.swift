@@ -90,7 +90,8 @@ enum QwenRunnerSpec: JobRunnerSpec {
     /// the edit variant's multi-image conditioning has no DriverGenerateRequest
     /// shape, so it falls back to the CLI (like FLUX edit).
     static func driverRequest(job: QwenJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        guard !job.isEditVariant else { return nil }
+        // The edit checkpoint rides the driver too; the request carries its
+        // reference images and the fingerprint separates it from txt2img.
         // Low RAM frees the transformer and text encoder around the denoise loop, which
         // is the opposite of holding a model resident, so it takes the CLI path — the
         // same gate FLUX and Ideogram 4 already apply.
@@ -127,6 +128,7 @@ enum QwenRunnerSpec: JobRunnerSpec {
             tePolicy: WarmTextEncoderPolicy.keep.rawValue,
             cacheLimitGb: settings.mlxCacheLimitGB,
             vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
+            editImagePaths: job.isEditVariant ? job.editImagePaths : nil,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )

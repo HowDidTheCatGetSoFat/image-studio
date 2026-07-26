@@ -86,10 +86,6 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
     }
 
     static func driverRequest(job: MageFlowJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        // The edit checkpoints have no shape in the warm driver (it builds only the
-        // txt2img MageFlow) and their multi-image conditioning has no request field,
-        // so they run through the CLI — the same gate Qwen's edit variant uses.
-        guard !job.modelVariant.isMageFlowEdit else { return nil }
         // Low RAM frees the transformer and text encoder around the denoise loop,
         // the opposite of holding a model resident, so it takes the CLI path.
         guard !job.lowRam else { return nil }
@@ -122,6 +118,9 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue,
             cacheLimitGb: settings.mlxCacheLimitGB,
+            editImagePaths: job.modelVariant.isMageFlowEdit ? job.editImagePaths : nil,
+            maxSize: job.modelVariant.isMageFlowEdit ? job.maxSize : nil,
+            renormalization: job.renormalization && !job.modelVariant.isMageFlowTurbo,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
