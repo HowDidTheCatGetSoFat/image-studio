@@ -6,6 +6,7 @@ import Foundation
 /// — generation defaults to a fresh random seed on launch, matching Flux.
 struct ZImageFormState: Codable {
     var variant: FluxModelVariant = .zimageTurbo
+    var sigmaSchedule: String?
     var prompt: String = ""
     var negativePrompt: String = ""
     var width: Int = 1024
@@ -16,6 +17,8 @@ struct ZImageFormState: Codable {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 0.4
     var board: String = ""
 
     init() {}
@@ -24,6 +27,7 @@ struct ZImageFormState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let decodedVariant = (try? c.decode(FluxModelVariant.self, forKey: .variant)) ?? .zimageTurbo
         variant = decodedVariant.isZImage ? decodedVariant : .zimageTurbo
+        sigmaSchedule = try? c.decode(String.self, forKey: .sigmaSchedule)
         prompt = (try? c.decode(String.self, forKey: .prompt)) ?? ""
         negativePrompt = (try? c.decode(String.self, forKey: .negativePrompt)) ?? ""
         width = (try? c.decode(Int.self, forKey: .width)) ?? 1024
@@ -34,6 +38,8 @@ struct ZImageFormState: Codable {
         loras = (try? c.decode([LoraEntry].self, forKey: .loras)) ?? []
         imagePath = (try? c.decode(String.self, forKey: .imagePath)) ?? ""
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
+        controls = (try? c.decode([ControlEntry].self, forKey: .controls)) ?? []
+        controlnetStrength = (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 0.4
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -57,7 +63,16 @@ final class ZImageParamsPanelState {
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
+    var controls: [ControlEntry] = []
+    var controlnetStrength: Double = 0.4
     var board: String = ""
+    /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
+    /// ``applyMemoryDefaults(settings:)``. Deliberately absent from ``snapshot()``:
+    /// these describe the machine, not the picture, so a remembered form must never
+    /// shadow what Settings currently says.
+    var lowRam: Bool = false
+    var vaeTileSize: Int?
+    var sigmaSchedule: String?
 
     /// True for the distilled, guidance-free Turbo variant.
     var isTurbo: Bool {
@@ -93,7 +108,13 @@ final class ZImageParamsPanelState {
             quantize = s.quantize
             imagePath = s.imagePath
             imageStrength = s.imageStrength
+            // Drop a persisted control stack when the current backend can't run it,
+            // so a stale stack never routes to a missing CLI (and never gets stuck
+            // behind a hidden panel).
+            controls = settings.hasZImageControlnet ? s.controls : []
+            controlnetStrength = s.controlnetStrength
             board = s.board
+            sigmaSchedule = s.sigmaSchedule
             loras = s.loras.isEmpty ? library.defaultLoras(for: .zimage) : s.loras
             seed = -1
             return
@@ -110,6 +131,15 @@ final class ZImageParamsPanelState {
     }
 
     /// Captures the current form for cross-launch persistence (seed excluded).
+    /// Re-reads the memory settings for the picked variant. Called just before a job is
+    /// built so a Settings edit lands on this run rather than only after a relaunch,
+    /// which is the same contract Ideogram 4 uses.
+    func applyMemoryDefaults(settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: variant)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
+    }
+
     func snapshot() -> ZImageFormState {
         var s = ZImageFormState()
         s.variant = variant
@@ -123,7 +153,10 @@ final class ZImageParamsPanelState {
         s.loras = loras
         s.imagePath = imagePath
         s.imageStrength = imageStrength
+        s.controls = controls
+        s.controlnetStrength = controlnetStrength
         s.board = board
+        s.sigmaSchedule = sigmaSchedule
         return s
     }
 
@@ -152,7 +185,10 @@ final class ZImageParamsPanelState {
         if let savedLoras = meta.loras { loras = savedLoras }
         imagePath = meta.imagePath ?? ""
         imageStrength = meta.imageStrength ?? 0.75
+        controls = meta.controls ?? []
+        controlnetStrength = meta.controlnetStrength ?? 0.4
         board = meta.board ?? ""
+        sigmaSchedule = meta.sigmaSchedule
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
     }
@@ -175,8 +211,13 @@ final class ZImageParamsPanelState {
             guidance: guidance,
             quantize: quantize,
             loras: loras,
+            lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
+            sigmaSchedule: sigmaSchedule,
             imagePath: imagePath,
             imageStrength: imageStrength,
+            controls: controls,
+            controlnetStrength: controlnetStrength,
             board: board
         )
         if count > 1 {
@@ -189,7 +230,13 @@ final class ZImageParamsPanelState {
         return job
     }
 
-    func isReadyToGenerate(settings _: AppSettings) -> Bool {
-        canGenerate
+    func isReadyToGenerate(settings: AppSettings) -> Bool {
+        guard canGenerate else { return false }
+        // A control stack requires the Union controlnet CLI (mflux-cv backend);
+        // block rather than route a job to a missing binary.
+        if controls.contains(where: { $0.isValid }) {
+            return settings.hasZImageControlnet
+        }
+        return true
     }
 }

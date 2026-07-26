@@ -18,8 +18,18 @@ struct Krea2ParamsPanelView: View {
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
+    /// Krea 2 content-filter bypass strength (fork feature --krea2-uncensor).
+    /// Scales the text-fusion projector's refusal layers; 1.0 = off, ~6 neutralises it.
+    @AppStorage("krea2Uncensor") private var krea2Uncensor: Double = 1.0
+
     private var cfgOn: Bool {
         params.guidance != 1.0
+    }
+
+    /// A depth control with a hint image is active. Depth-control and img2img both
+    /// claim `--image-path`, so the two sections are mutually exclusive in the UI.
+    private var depthActive: Bool {
+        params.controls.contains { $0.isValid }
     }
 
     /// Learned-time estimate for the current Krea 2 configuration.
@@ -64,18 +74,58 @@ struct Krea2ParamsPanelView: View {
 
         Divider()
 
-        SectionContainerView(
-            title: "Image Input",
-            info: "Optional reference image for image-to-image generation. Drag an image "
-                + "here or click to browse. Higher strength = closer to the original image. "
-                + "Lower strength = more creative, prompt dominates."
-        ) {
-            img2ImgSection
-        }
-        .onAppear { clipboardMonitor.start() }
-        .onDisappear { clipboardMonitor.stop() }
+        if !depthActive {
+            SectionContainerView(
+                title: "Image Input",
+                info: "Optional reference image for image-to-image generation. Drag an image "
+                    + "here or click to browse. Higher strength = closer to the original image. "
+                    + "Lower strength = more creative, prompt dominates."
+            ) {
+                img2ImgSection
+            }
+            .onAppear { clipboardMonitor.start() }
+            .onDisappear { clipboardMonitor.stop() }
 
-        Divider()
+            Divider()
+        }
+
+        if depthActive || (settings.hasKrea2Controlnet && params.imagePath.isEmpty) {
+            SectionContainerView(
+                title: "Depth ControlNet",
+                info: "Lock the composition to a reference's depth. Drop a raw image and mflux "
+                    + "computes the depth map (DepthPro) for you, or drop a map that already is "
+                    + "depth — a Blender pass, or one reused across shots to keep them consistent "
+                    + "— and tick the box so it is used as-is. Mutually exclusive with img2img above."
+            ) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !settings.krea2DepthControlnetResolved {
+                        Text("Set the Krea 2 depth checkpoint (.safetensors) in Settings → Models before generating.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    ControlStackPanel(
+                        controls: $params.controls,
+                        globalStrength: $params.controlnetStrength,
+                        supportedTypes: [.depth],
+                        maxControls: 1,
+                        globalStrengthLabel: "Depth strength"
+                    )
+                    // Only the user knows which kind of image they dropped: feeding a
+                    // ready-made map to the estimator would have it read the map as a
+                    // photo, so this is a choice rather than something to detect.
+                    if settings.acceptsFlag("--depth-image-path") {
+                        Toggle(isOn: $params.depthIsPrecomputed) {
+                            Text("This is already a depth map").font(.caption)
+                        }
+                        .toggleStyle(.checkbox)
+                        .disabled(params.controls.allSatisfy { !$0.isValid })
+                        .accessibilityHint("Use the dropped image verbatim instead of estimating depth from it")
+                    }
+                }
+            }
+
+            Divider()
+        }
 
         SectionContainerView(
             title: "Folder",
@@ -109,12 +159,45 @@ struct Krea2ParamsPanelView: View {
         Divider()
 
         SectionContainerView(
+            title: "Sampler",
+            info: "ER-SDE is Krea's reference sampler: it adds texture and reacts strongly to "
+                + "step count. Euler is smoother and steadier across step counts, which is what "
+                + "you want when sweeping steps or matching shots."
+        ) {
+            Picker("", selection: $params.scheduler) {
+                Text("ER-SDE").tag("er_sde")
+                Text("Euler").tag("euler")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel("Sampler")
+        }
+
+        Divider()
+
+        SectionContainerView(
             title: "Guidance",
             info: "How closely the model follows your prompt. Krea 2 Turbo is tuned for CFG 1.0; "
                 + "values above 1 enable classifier-free guidance (and the negative prompt) at the "
                 + "cost of a second forward pass per step."
         ) {
             guidanceRow
+        }
+
+        Divider()
+
+        SectionContainerView(
+            title: "Uncensor",
+            info: "Scales Krea 2's text-fusion projector refusal layers so explicit prompts render "
+                + "instead of being dodged (clothed / stylized). 1.0 = off (default filter); ~6 "
+                + "neutralises it. Higher can over-cook; drop it if output degrades."
+        ) {
+            HStack(spacing: 8) {
+                Slider(value: $krea2Uncensor, in: 1.0 ... 10.0, step: 0.5)
+                Text(krea2Uncensor == 1.0 ? "Off" : String(format: "%.1f×", krea2Uncensor))
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 44, alignment: .trailing)
+            }
         }
 
         Divider()
@@ -231,32 +314,12 @@ struct Krea2ParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-                    .accessibilityHint("Opens a file picker to select an image for img2img generation")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard")
-                    }
-                }
+                ImageDropZone(
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {
@@ -291,26 +354,8 @@ struct Krea2ParamsPanelView: View {
                 }
             }
         }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let path = paths.first else { return false }
-            let ext = (path as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            params.imagePath = path
-            params.adoptResolvedPromptForImg2Img(at: path)
-            return true
-        }, isTargeted: { isImageDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isImageDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async {
-                    self.params.imagePath = url.path
-                    self.params.adoptResolvedPromptForImg2Img(at: url.path)
-                }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isImageDropTargeted) { paths in
+            if let path = paths.first { params.imagePath = path }
         }
         .dropHighlight(isImageDropTargeted)
     }

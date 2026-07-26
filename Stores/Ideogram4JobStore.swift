@@ -57,6 +57,7 @@ final class Ideogram4JobStore {
                 quantize: batchJob.quantize,
                 lowRam: batchJob.lowRam,
                 strictValidation: batchJob.strictValidation,
+                loras: batchJob.loras,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

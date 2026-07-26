@@ -3,8 +3,10 @@
 Runs inside the mflux tool venv (interpreter discovered from the
 mflux-generate-flux2 shim's shebang) and keeps one model resident between
 jobs so back-to-back generations skip the model load. Supports the flux2,
-krea2, ideogram4, and z_image families (one warm model at a time,
-fingerprint-keyed).
+krea2, ideogram4, z_image, mage_flow, qwen, and fibo families (one warm model
+at a time, fingerprint-keyed), including their edit and ControlNet variants.
+FIBO runs its companion VLM in here as well, resident alongside the model, so
+plain-text prompts and plain-language edit instructions stay warm too.
 
 Protocol: newline-delimited JSON. Requests on stdin (hello, generate, cancel,
 unload, ping, quit); events on the *original* stdout (ready, loading, loaded,
@@ -141,7 +143,7 @@ class WarmModel:
     def evict_text_encoder(self):
         import mlx.core as mx
 
-        if self.family in ("ideogram4", "z_image"):
+        if self.family in ("ideogram4", "z_image", "qwen", "fibo", "mage_flow"):
             return  # no encode wrapper / reload path wired — keep the TE resident
         if getattr(self.model, "text_encoder", None) is None:
             return
@@ -204,6 +206,10 @@ def _unload(reason):
         _warm.model._encode_prompt_pair = _warm._orig_encode
     elif _warm.family == "krea2":
         _warm.model._encode_prompts = _warm._orig_encode
+    # Drop the resident FIBO-VLM (loaded only for plain-text FIBO prompts) so its
+    # ~8 GB is freed along with the model.
+    if getattr(_warm, "fibo_vlm", None) is not None:
+        _warm.fibo_vlm = None
     _warm = None
     gc.collect()
     mx.clear_cache()
@@ -222,10 +228,28 @@ def _construct_model(req):
     from mflux.models.common.config import ModelConfig
 
     if family == "flux2":
+        config = ModelConfig.from_name(model_name=req["model"])
+        if req.get("edit_image_paths"):
+            from mflux.models.flux2.variants.edit.flux2_klein_edit import Flux2KleinEdit
+
+            return Flux2KleinEdit(model_config=config, **kwargs)
         from mflux.models.flux2.variants import Flux2Klein
 
-        return Flux2Klein(model_config=ModelConfig.from_name(model_name=req["model"]), **kwargs)
+        return Flux2Klein(model_config=config, **kwargs)
     if family == "krea2":
+        if req.get("controls"):
+            # Krea2Depth takes the checkpoint and the merge strength at CONSTRUCTION,
+            # so a strength change reloads — the app's fingerprint covers the variant
+            # but not the value, which is the honest trade for keeping it resident.
+            from mflux.models.krea2.variants.controlnet.krea2_depth import Krea2Depth
+
+            return Krea2Depth(
+                model_config=ModelConfig.krea2(),
+                controlnet_path=req["controlnet_path"],
+                controlnet_strength=req.get("controlnet_strength", 1.0),
+                model_path=req["model"],
+                **kwargs,
+            )
         from mflux.models.krea2.variants.txt2img.krea2 import Krea2
 
         # The app always sends a repo ID or saved-weights path here.
@@ -238,13 +262,76 @@ def _construct_model(req):
             return Ideogram4(model_config=ModelConfig.from_name(req["model"]), model_path=None, **kwargs)
         return Ideogram4(model_config=ModelConfig.ideogram4_fp8(), model_path=req["model"], **kwargs)
     if family == "z_image":
-        from mflux.models.z_image.variants.z_image import ZImage
-
         # Turbo vs base is selected from the app's model_variant_raw; the app always
         # sends a repo ID or saved-weights path as the model.
         variant = req.get("model_variant_raw", "z-image-turbo")
+        if req.get("controls"):
+            # A different class and a different checkpoint alias, so the app's
+            # fingerprint distinguishes it and this never reuses a plain t2i model.
+            from mflux.models.z_image.variants.controlnet.z_image_turbo_controlnet import (
+                ZImageTurboControlnet,
+            )
+
+            return ZImageTurboControlnet(
+                model_config=ModelConfig.z_image_turbo_controlnet_union_2_1(),
+                model_path=req["model"],
+                **kwargs,
+            )
+        from mflux.models.z_image.variants.z_image import ZImage
+
         config = ModelConfig.z_image_turbo() if "turbo" in variant else ModelConfig.z_image()
         return ZImage(model_config=config, model_path=req["model"], **kwargs)
+    if family == "mage_flow":
+        from mflux.models.mage_flow import MageFlow
+
+        # Mage Flow selects base / RL / Turbo from model_variant_raw and does not
+        # accept LoRA, so it is built with config + path + quantize only.
+        variant = req.get("model_variant_raw", "mage-flow-turbo")
+        # The edit checkpoints are their own configs. Matching on "turbo"/"base" alone
+        # would send "mage-flow-edit-turbo" to the txt2img turbo config, so the edit
+        # family is resolved first.
+        if "edit" in variant:
+            if "turbo" in variant:
+                config = ModelConfig.mage_flow_edit_turbo()
+            elif "base" in variant:
+                config = ModelConfig.mage_flow_edit_base()
+            else:
+                config = ModelConfig.mage_flow_edit()
+            from mflux.models.mage_flow.variants.edit.mage_flow_edit import MageFlowEdit
+
+            return MageFlowEdit(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
+        if "turbo" in variant:
+            config = ModelConfig.mage_flow_turbo()
+        elif "base" in variant:
+            config = ModelConfig.mage_flow_base()
+        else:
+            config = ModelConfig.mage_flow()
+        return MageFlow(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
+    if family == "qwen":
+        # The app always sends a repo ID or saved-weights path as the model.
+        if _is_edit_variant(req):
+            from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
+
+            return QwenImageEdit(
+                model_config=ModelConfig.qwen_image_edit(), model_path=req["model"], **kwargs
+            )
+        from mflux.models.qwen.variants.txt2img.qwen_image import QwenImage
+
+        return QwenImage(model_config=ModelConfig.qwen_image(), model_path=req["model"], **kwargs)
+    if family == "fibo":
+        # FIBO takes no LoRA. Base vs Lite vs the edit checkpoints from
+        # model_variant_raw. The edit variants are their own class and configs, so
+        # they are resolved first — "fibo-edit-rmbg" must not fall through to base.
+        variant = req.get("model_variant_raw", "fibo")
+        if "edit" in variant:
+            from mflux.models.fibo.variants.edit.fibo_edit import FIBOEdit
+
+            config = ModelConfig.fibo_edit_rmbg() if "rmbg" in variant else ModelConfig.fibo_edit()
+            return FIBOEdit(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
+        from mflux.models.fibo.variants.txt2img.fibo import FIBO
+
+        config = ModelConfig.fibo_lite() if "lite" in variant else ModelConfig.fibo()
+        return FIBO(model_config=config, model_path=req["model"], quantize=req.get("quantize"))
     raise RuntimeError(f"unknown family: {family}")
 
 
@@ -261,6 +348,18 @@ def _latent_creator(family):
         from mflux.models.z_image.latent_creator import ZImageLatentCreator
 
         return ZImageLatentCreator
+    if family == "mage_flow":
+        from mflux.models.mage_flow.latent_creator import MageFlowLatentCreator
+
+        return MageFlowLatentCreator
+    if family == "qwen":
+        from mflux.models.qwen.latent_creator.qwen_latent_creator import QwenLatentCreator
+
+        return QwenLatentCreator
+    if family == "fibo":
+        from mflux.models.fibo.latent_creator.fibo_latent_creator import FiboLatentCreator
+
+        return FiboLatentCreator
     from mflux.models.flux2.latent_creator.flux2_latent_creator import Flux2LatentCreator
 
     return Flux2LatentCreator
@@ -295,10 +394,64 @@ def _load_model(req):
     return _warm
 
 
+# Arguments only our mflux fork's generate_image accepts. Published mflux raises on an
+# unexpected keyword rather than ignoring it, so these are passed only when asked for,
+# and dropped with a visible note if the installed backend has no parameter for them.
+FORK_ONLY_KWARGS = ("cfg_end", "sigma_schedule", "max_size", "renormalization")
+
+
+def _optional(req, key):
+    """The kwarg as a dict when the request carries a value, otherwise nothing."""
+    value = req.get(key)
+    return {key: value} if value is not None else {}
+
+
+def _drop_unsupported(model, kwargs):
+    """Removes fork-only arguments this backend's model has no parameter for. Says so on
+    stderr, which the app shows in the job log: the option was requested and did not
+    happen, and finding that out from the picture would be worse."""
+    import inspect
+
+    present = [k for k in FORK_ONLY_KWARGS if k in kwargs]
+    if not present:
+        return kwargs
+    try:
+        accepted = inspect.signature(model.generate_image).parameters
+    except (TypeError, ValueError):
+        return kwargs
+    for key in present:
+        if key not in accepted:
+            del kwargs[key]
+            print(
+                f"[driver] this mflux install has no '{key}' argument, so that setting "
+                f"was not applied to this run.",
+                file=sys.stderr,
+            )
+    return kwargs
+
+
 def _generate_kwargs(req, seed, prompt):
     """Per-family generate_image kwargs, mirroring each family's CLI call."""
     family = req.get("family", "flux2")
     if family == "flux2":
+        if req.get("edit_image_paths"):
+            # The edit model takes its references instead of a single img2img source.
+            paths = req["edit_image_paths"]
+            width, height = req["width"], req["height"]
+            if req.get("match_source_dimensions") and paths:
+                # The CLI gets this by leaving --width/--height at their "auto"
+                # default and resolving against the primary reference; here the
+                # size has to be resolved explicitly, from the same image.
+                width, height = _resolved_dimensions(paths[0])
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": height,
+                "width": width,
+                "guidance": req["guidance"],
+                "image_paths": paths,
+            }
         return {
             "seed": seed,
             "prompt": prompt,
@@ -311,6 +464,24 @@ def _generate_kwargs(req, seed, prompt):
             "scheduler": "flow_match_euler_discrete",
         }
     if family == "krea2":
+        if req.get("controls"):
+            # The hint reaches ONE of two arguments, exactly as on the CLI path: only
+            # the user knows whether it is a photo to estimate depth from or a map that
+            # already IS depth.
+            hint = req["controls"][0]["image_path"]
+            precomputed = bool(req.get("depth_is_precomputed"))
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+                "image_path": None if precomputed else hint,
+                "depth_image_path": hint if precomputed else None,
+                "scheduler": req.get("scheduler"),
+            }
         return {
             "seed": seed,
             "prompt": prompt,
@@ -321,8 +492,36 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
+            # None is the CLI's own default, which Krea2 resolves to er_sde.
+            "scheduler": req.get("scheduler"),
         }
     if family == "z_image":
+        if req.get("controls"):
+            from pathlib import Path as _Path
+
+            from mflux.models.z_image.variants.controlnet.control_types import (
+                ControlSpec,
+                ControlType,
+            )
+
+            # ControlNet is guidance-free and takes no img2img reference: the controls
+            # ARE the conditioning.
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "controlnet_strength": req.get("controlnet_strength", 0.8),
+                "controls": [
+                    ControlSpec(
+                        type=ControlType(c["type"]),
+                        image_path=_Path(c["image_path"]),
+                        strength=c.get("strength", 1.0),
+                    )
+                    for c in req["controls"]
+                ],
+            }
         # generate_image resolves guidance=None → 0 for the guidance-free Turbo
         # variant and picks the scheduler per variant, so both are left implicit.
         return {
@@ -335,6 +534,93 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
+            # Only when the user picked one. Published mflux has no sigma_schedule
+            # parameter at all, and passing it there raises rather than being ignored,
+            # so an unasked-for "linear" would break every warm run on that backend.
+            **_optional(req, "sigma_schedule"),
+        }
+    if family == "qwen":
+        if _is_edit_variant(req):
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_paths": req.get("edit_image_paths") or [],
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+            }
+        # Qwen-Image txt2img (the only driver-wired variant): CFG + optional img2img.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 3.5),
+            "negative_prompt": req.get("negative_prompt"),
+            "image_path": req.get("image_path"),
+            "image_strength": req.get("image_strength"),
+            "scheduler": "linear",
+        }
+    if family == "mage_flow":
+        if _is_edit_variant(req):
+            # Sized from the references, so no width/height — --max-size caps the
+            # longest edge and the shorter one follows their aspect.
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_paths": req.get("edit_image_paths") or [],
+                "num_inference_steps": req["steps"],
+                "max_size": req.get("max_size"),
+                "guidance": req["guidance"],
+                "negative_prompt": req.get("negative_prompt"),
+                "renormalization": bool(req.get("renormalization")),
+            }
+        # Mage Flow txt2img (base / RL / Turbo). No img2img. Turbo runs guidance 1.0
+        # (no CFG); the RL/base variants use CFG + negative prompt.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 5.0),
+            "negative_prompt": req.get("negative_prompt"),
+            "scheduler": "mage_flow",
+        }
+    if family == "fibo":
+        if _is_fibo_edit(req):
+            # Sized from the source image, exactly as the CLI resolves "--width 0.5x"
+            # against it. The edit pipeline has no img2img strength: the image is the
+            # conditioning, and the optional mask marks where the edit may land.
+            width, height = _fibo_edit_dimensions(req)
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "image_path": req["image_path"],
+                "mask_path": req.get("mask_path"),
+                "num_inference_steps": req["steps"],
+                "height": height,
+                "width": width,
+                "guidance": req.get("guidance", 1.0),
+                "scheduler": "flow_match_euler_discrete",
+                "negative_prompt": req.get("negative_prompt"),
+            }
+        # FIBO txt2img: the prompt is a valid JSON object (plain text is structured
+        # by the resident VLM first). generate_image forces guidance 1.0 for Lite.
+        return {
+            "seed": seed,
+            "prompt": prompt,
+            "num_inference_steps": req["steps"],
+            "height": req["height"],
+            "width": req["width"],
+            "guidance": req.get("guidance", 5.0),
+            "negative_prompt": req.get("negative_prompt"),
+            "image_path": req.get("image_path"),
+            "image_strength": req.get("image_strength"),
+            "scheduler": "flow_match_euler_discrete",
         }
     # ideogram4: the preset defines steps and guidance schedule; prompt is the
     # caption JSON string (or a plain description).
@@ -345,8 +631,165 @@ def _generate_kwargs(req, seed, prompt):
         "width": req["width"],
         "preset": req.get("preset"),
         "strict_caption_validation": bool(req.get("strict_caption_validation")),
-        "cfg_end": req.get("cfg_end"),
+        # Fork-only, and absent from published mflux's signature, so it goes in only
+        # when the Settings slider is actually set.
+        **_optional(req, "cfg_end"),
     }
+
+
+def _is_edit_variant(req):
+    """True when the app picked an edit checkpoint. Both the model construction and the
+    generate kwargs key off THIS, never off the reference list: an edit variant that
+    arrived without references would otherwise build the edit class and then be handed
+    text-to-image arguments."""
+    return "edit" in req.get("model_variant_raw", "")
+
+
+def _is_fibo_edit(req):
+    return "edit" in req.get("model_variant_raw", "")
+
+
+def _is_fibo_edit_rmbg(req):
+    return "rmbg" in req.get("model_variant_raw", "")
+
+
+def _resolved_dimensions(reference_path, scale=None):
+    """Output size derived from a reference image: the whole size, or a fraction of
+    it. mflux's own resolver turns that into pixels, snapped the way the CLI does,
+    so an app run and a CLI run land on identical dimensions."""
+    from mflux.utils.dimension_resolver import DimensionResolver
+    from mflux.utils.scale_factor import ScaleFactor
+
+    width = ScaleFactor(value=scale) if scale else ScaleFactor(value=1)
+    # Height stays at the "auto" scale of 1 exactly as the CLI leaves it, which the
+    # resolver reads as "follow the width's scale" and keeps the aspect exact.
+    return DimensionResolver.resolve(
+        width=width,
+        height=ScaleFactor(value=1),
+        reference_image_path=reference_path,
+    )
+
+
+def _fibo_edit_dimensions(req):
+    return _resolved_dimensions(req["image_path"], req.get("edit_scale"))
+
+
+def _fibo_vlm(warm, req):
+    """The FIBO-VLM, kept RESIDENT on the warm model. The CLI builds and drops one
+    per run (~8 GB each time); here the first run pays that load and every later
+    prompt reuses it."""
+    vlm = getattr(warm, "fibo_vlm", None)
+    if vlm is None:
+        from mflux.models.fibo_vlm.model.fibo_vlm import FiboVLM
+
+        emit({"event": "loading", "what": "fibo-vlm"})
+        vlm = FiboVLM(quantize=req.get("quantize"))
+        warm.fibo_vlm = vlm
+    return vlm
+
+
+def _fibo_json_prompt(warm, req, prompt):
+    """FIBO's encoder needs valid JSON. A JSON prompt passes through; a plain-text
+    prompt is structured by the FIBO-VLM — kept RESIDENT on the warm model (and the
+    result cached per unique prompt) so plain-text FIBO stays warm too: the VLM
+    loads once, then both it and the FIBO model are reused across runs."""
+    import json
+
+    if prompt is None:
+        return prompt
+    try:
+        json.loads(prompt)
+        return prompt  # already JSON — no VLM needed
+    except (json.JSONDecodeError, TypeError):
+        pass
+
+    cache = getattr(warm, "fibo_json_cache", None)
+    if cache is None:
+        cache = {}
+        warm.fibo_json_cache = cache
+    if prompt in cache:
+        return cache[prompt]
+
+    structured = _fibo_vlm(warm, req).generate(prompt=prompt, seed=42)
+    cache[prompt] = structured
+    return structured
+
+
+def _fibo_edit_json_prompt(warm, req, prompt):
+    """The edit models take a JSON prompt carrying an `edit_instruction`, mirroring
+    the CLI's resolution: an empty instruction falls back to RMBG's built-in matte
+    prompt, JSON is used as-is, and plain language is structured by the VLM AGAINST
+    the source image. The structured result is cached per (instruction, image, mask)
+    so re-running the same edit at another seed or scale skips the VLM entirely."""
+    from mflux.models.fibo.variants.edit.util import (
+        FIBO_EDIT_RMBG_DEFAULT_JSON_PROMPT,
+        FiboEditUtil,
+    )
+
+    text = (prompt or "").strip()
+    if not text:
+        if not _is_fibo_edit_rmbg(req):
+            raise ValueError("FIBO Edit needs an edit instruction.")
+        return FiboEditUtil.ensure_edit_instruction(FIBO_EDIT_RMBG_DEFAULT_JSON_PROMPT)
+
+    try:
+        return FiboEditUtil.ensure_edit_instruction(text)
+    except (TypeError, ValueError):
+        pass  # plain language, so the VLM has to structure it
+
+    mask_path = req.get("mask_path")
+    key = (text, req["image_path"], mask_path)
+    cache = getattr(warm, "fibo_edit_json_cache", None)
+    if cache is None:
+        cache = {}
+        warm.fibo_edit_json_cache = cache
+    if key in cache:
+        return cache[key]
+
+    from PIL import Image
+
+    from mflux.utils.image_util import ImageUtil
+
+    image = ImageUtil.load_image(req["image_path"])
+    if mask_path:
+        mask_image = Image.open(mask_path).convert("L")
+        if mask_image.size != image.size:
+            raise ValueError("Mask and image must have the same size.")
+        # mflux's own helper when it is there, so a change on their side reaches us.
+        # It is private, though, and a masked edit failing outright over a rename is a
+        # worse outcome than doing the same two-line composite here.
+        compositor = getattr(FiboEditUtil, "_composite_mask_on_image", None)
+        if compositor is not None:
+            image = compositor(mask=mask_image, image=image)
+        else:
+            gray = Image.new("RGB", image.size, (128, 128, 128))
+            image = Image.composite(gray, image.convert("RGB"), mask_image.convert("L"))
+
+    structured = _fibo_vlm(warm, req).edit(
+        image=image,
+        edit_instruction=text,
+        use_mask=mask_path is not None,
+        seed=42,
+    )
+    cache[key] = structured
+    return structured
+
+
+def _save_generated(req, image, out):
+    """Writes one finished image. RMBG's model output is an alpha matte, so the
+    saved image is the source RGB with that matte as its alpha, and the raw matte
+    goes to its own file when asked for — the same two artifacts the CLI writes."""
+    from mflux.utils.image_util import ImageUtil
+
+    if req.get("family") == "fibo" and _is_fibo_edit_rmbg(req):
+        from mflux.models.fibo.variants.edit.util import FiboEditUtil
+
+        rgba = FiboEditUtil.build_rgba_composite_image(req["image_path"], image.image)
+        image.save_with_image(path=out["path"], pixel_image=rgba, export_json_metadata=False)
+        if out.get("matte_path"):
+            image.save(path=out["matte_path"], export_json_metadata=False)
+        return
+    ImageUtil.save_image(image=image, path=out["path"], export_json_metadata=False)
 
 
 def _generate_once(req):
@@ -354,12 +797,21 @@ def _generate_once(req):
 
     from mflux.callbacks.callback_registry import CallbackRegistry
     from mflux.callbacks.instances.stepwise_handler import StepwiseHandler
-    from mflux.utils.image_util import ImageUtil
 
     if req.get("cache_limit_gb"):
         mx.set_cache_limit(int(req["cache_limit_gb"] * 1e9))
 
     warm = _load_model(req)
+    # VAE tiling is decode-time state hanging off the model, and the model outlives the
+    # job, so it is set on every run and cleared when unset — otherwise a tiled job
+    # would leave its configuration behind for the next, untiled one.
+    _tile = req.get("vae_tile_size")
+    if _tile:
+        from mflux.models.common.vae.tiling_config import TilingConfig
+
+        warm.model.tiling_config = TilingConfig(vae_decode_tile_size=int(_tile))
+    elif hasattr(warm.model, "tiling_config"):
+        warm.model.tiling_config = None
     model = warm.model
 
     model.callbacks = CallbackRegistry()
@@ -375,8 +827,14 @@ def _generate_once(req):
 
     for out in req["outputs"]:
         prompt = out.get("prompt") or req["prompt"]
-        image = model.generate_image(**_generate_kwargs(req, out["seed"], prompt))
-        ImageUtil.save_image(image=image, path=out["path"], export_json_metadata=False)
+        if req.get("family") == "fibo":
+            prompt = (
+                _fibo_edit_json_prompt(warm, req, prompt)
+                if _is_fibo_edit(req)
+                else _fibo_json_prompt(warm, req, prompt)
+            )
+        image = model.generate_image(**_drop_unsupported(model, _generate_kwargs(req, out["seed"], prompt)))
+        _save_generated(req, image, out)
         emit({"event": "image", "seed": out["seed"], "path": out["path"]})
 
     if req.get("te_policy") == "evict":

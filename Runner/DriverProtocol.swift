@@ -24,6 +24,17 @@ enum WarmTextEncoderPolicy: String, Codable, CaseIterable {
 struct DriverOutput: Codable {
     let seed: Int
     let path: String
+    /// FIBO Edit (RMBG) only: where to write the raw grayscale matte alongside the
+    /// RGBA composite. Spelled out per seed here rather than as a `{seed}` template,
+    /// because the driver writes each output to the exact path it is given.
+    var mattePath: String?
+}
+
+/// One ControlNet input as the driver receives it, mirroring mflux's ControlSpec.
+struct DriverControl: Codable, Hashable {
+    var type: String
+    var imagePath: String
+    var strength: Double
 }
 
 struct DriverGenerateRequest: Codable {
@@ -63,6 +74,37 @@ struct DriverGenerateRequest: Codable {
     var stepwiseDir: String
     var tePolicy: String
     var cacheLimitGb: Double
+    /// Tiled VAE decode size in px; nil decodes the whole frame. Sent only by the
+    /// families whose warm path honours it, and applied per request so it can never
+    /// stick to the resident model.
+    var vaeTileSize: Int?
+    /// ControlNet specs for the families whose warm path builds a control model.
+    /// Present means the driver must construct the ControlNet variant rather than
+    /// the plain one, so it also belongs in the fingerprint.
+    var controls: [DriverControl]?
+    var controlnetStrength: Double?
+    /// Multi-image conditioning for the edit variants, in order.
+    var editImagePaths: [String]?
+    /// FLUX.2 Edit: render at the primary reference's own size. The CLI gets this by
+    /// leaving `--width/--height` at their "auto" default, which has no equivalent in
+    /// an explicit request, so the driver resolves the size from that image instead.
+    var matchSourceDimensions: Bool?
+    /// Krea 2 sampler ("euler"; nil leaves mflux's er_sde default) and Z-Image sigma
+    /// schedule ("karras" / "cosine" / "exponential"; nil means linear).
+    var scheduler: String?
+    var sigmaSchedule: String?
+    /// FIBO Edit: optional mask marking the region to edit, and the fraction of the
+    /// source resolution to generate at (the driver resolves the pixel size from the
+    /// source image exactly as the CLI's `--width 0.5x` does).
+    var maskPath: String?
+    var editScale: Double?
+    /// Krea 2 depth ControlNet: the required checkpoint, and whether the hint is
+    /// already a depth map rather than a photo to estimate from.
+    var controlnetPath: String?
+    var depthIsPrecomputed: Bool?
+    /// Mage Flow Edit: longest output edge, and velocity renormalization.
+    var maxSize: Int?
+    var renormalization: Bool?
     /// App-only: `FluxModelVariant.rawValue`, compared on model-picker
     /// switches to trigger proactive eviction.
     var modelVariantRaw: String

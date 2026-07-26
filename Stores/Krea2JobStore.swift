@@ -56,6 +56,12 @@ final class Krea2JobStore {
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
                 loras: batchJob.loras,
+                imagePath: batchJob.imagePath,
+                imageStrength: batchJob.imageStrength,
+                controls: batchJob.controls,
+                controlnetStrength: batchJob.controlnetStrength,
+                depthIsPrecomputed: batchJob.depthIsPrecomputed,
+                scheduler: batchJob.scheduler,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

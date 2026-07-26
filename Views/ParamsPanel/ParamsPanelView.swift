@@ -21,13 +21,15 @@ struct ParamsPanelView: View {
     @Bindable var ideogramParams: Ideogram4ParamsPanelState
     @Bindable var krea2Params: Krea2ParamsPanelState
     @Bindable var zimageParams: ZImageParamsPanelState
+    @Bindable var mageFlowParams: MageFlowParamsPanelState
+    @Bindable var qwenParams: QwenParamsPanelState
+    @Bindable var fiboParams: FiboParamsPanelState
     @Environment(AppSettings.self) private var settings
     @Environment(GalleryStore.self) private var gallery
     @Environment(TimingStore.self) private var timing
     @Environment(LoraLibraryStore.self) private var loraLibrary
 
     @State private var isImageDropTargeted: Bool = false
-    @State private var isEditDropTargeted: Bool = false
     @State private var showingTemplatePicker: Bool = false
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
@@ -61,6 +63,12 @@ struct ParamsPanelView: View {
                     Krea2ParamsPanelView(params: krea2Params)
                 case .zimage:
                     ZImageParamsPanelView(params: zimageParams)
+                case .mageFlow:
+                    MageFlowParamsPanelView(params: mageFlowParams)
+                case .qwen:
+                    QwenParamsPanelView(params: qwenParams)
+                case .fibo:
+                    FiboParamsPanelView(params: fiboParams)
                 case .seedvr2:
                     EmptyView() // upscaler has no params panel — driven by the Upscale sheet
                 }
@@ -126,7 +134,10 @@ struct ParamsPanelView: View {
                     "primary subject first. Prompt describes the edit — " +
                     "e.g. \"make her wear the glasses\"."
             ) {
-                editImagesSection
+                ReferenceImagesField(
+                    paths: $params.editImagePaths,
+                    pasteFilePrefix: "pasted-edit"
+                )
             }
         } else {
             SectionContainerView(
@@ -154,11 +165,25 @@ struct ParamsPanelView: View {
 
         SectionContainerView(title: nil, info: nil) {
             VStack(alignment: .leading, spacing: 6) {
+                if params.isEditMode {
+                    Toggle(isOn: $params.matchSourceDimensions) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Match the reference's size").font(.caption)
+                            Text("Renders at the first reference image's own dimensions, so a 3:2 "
+                                + "or 9:16 photo keeps its shape instead of being fitted to the canvas.")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                }
                 DimensionPickerView(
                     width: $params.width,
                     height: $params.height,
                     constraints: params.model.isFlux ? .flux2 : .legacy
                 )
+                .disabled(params.isEditMode && params.matchSourceDimensions)
+                .opacity(params.isEditMode && params.matchSourceDimensions ? 0.5 : 1)
                 GenerationEstimateView(estimate: fluxEstimate, width: params.width, height: params.height)
             }
         }
@@ -413,33 +438,12 @@ struct ParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-                    .accessibilityHint("Opens a file picker to select an image for img2img generation")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .keyboardShortcut("v", modifiers: .command)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard (⌘V)")
-                    }
-                }
+                ImageDropZone(
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {
@@ -474,26 +478,8 @@ struct ParamsPanelView: View {
                 }
             }
         }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let path = paths.first else { return false }
-            let ext = (path as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            params.imagePath = path
-            params.adoptResolvedPromptForImg2Img(at: path)
-            return true
-        }, isTargeted: { isImageDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isImageDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async {
-                    self.params.imagePath = url.path
-                    self.params.adoptResolvedPromptForImg2Img(at: url.path)
-                }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isImageDropTargeted) { paths in
+            if let path = paths.first { params.imagePath = path }
         }
         .dropHighlight(isImageDropTargeted)
     }
@@ -534,85 +520,6 @@ struct ParamsPanelView: View {
                 }
             }
         }
-    }
-
-    // MARK: - Edit images section (multi-image list)
-
-    private var editImagesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                if !params.editImagePaths.isEmpty {
-                    Button {
-                        params.editImagePaths = []
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove all images")
-                }
-            }
-
-            if !params.editImagePaths.isEmpty {
-                VStack(spacing: 4) {
-                    ForEach(Array(params.editImagePaths.enumerated()), id: \.offset) { idx, path in
-                        editImageRow(path: path, index: idx)
-                    }
-                    .onMove { from, to in params.editImagePaths.move(fromOffsets: from, toOffset: to) }
-                }
-            }
-
-            HStack(spacing: 6) {
-                Button {
-                    browseEditImages()
-                } label: {
-                    HStack {
-                        Image(systemName: "photo.badge.plus")
-                        Text(params.editImagePaths.isEmpty ? "Choose Image…" : "Add Image…")
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Add reference image")
-
-                if clipboardMonitor.hasImage {
-                    Button { pasteEditImage() } label: {
-                        Image(systemName: "doc.on.clipboard")
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 4)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .keyboardShortcut("v", modifiers: .command)
-                    .accessibilityLabel("Paste image from clipboard")
-                    .help("Paste image from clipboard (⌘V)")
-                }
-            }
-        }
-        .dropDestination(for: String.self, action: { paths, _ in
-            let valid = paths.filter { Self.imageExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
-            guard !valid.isEmpty else { return false }
-            for path in valid where !params.editImagePaths.contains(path) {
-                params.editImagePaths.append(path)
-            }
-            return true
-        }, isTargeted: { isEditDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isEditDropTargeted) { providers in
-            for provider in providers {
-                provider.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                    guard let data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                    guard Self.imageExtensions.contains(url.pathExtension.lowercased()) else { return }
-                    DispatchQueue.main.async {
-                        if !self.params.editImagePaths.contains(url.path) { self.params.editImagePaths.append(url.path) }
-                    }
-                }
-            }
-            return true
-        }
-        .dropHighlight(isEditDropTargeted)
     }
 
     private func styleChip(name: String, templateID: UUID?) -> some View {
@@ -712,52 +619,6 @@ struct ParamsPanelView: View {
         }
     }
 
-    private func editImageRow(path: String, index: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.caption).foregroundStyle(.tertiary)
-                .help("Drag to reorder")
-            if let img = NSImage(contentsOfFile: path) {
-                Image(nsImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 36, height: 36)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
-            Text(URL(fileURLWithPath: path).lastPathComponent)
-                .font(.caption).lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                params.editImagePaths.remove(at: index)
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove image")
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private func browseEditImages() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = []
-        panel.allowsOtherFileTypes = true
-        panel.allowsMultipleSelection = true
-        panel.title = "Select Images"
-        if panel.runModal() == .OK {
-            let valid = panel.urls.filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
-            for url in valid where !params.editImagePaths.contains(url.path) {
-                params.editImagePaths.append(url.path)
-            }
-        }
-    }
-
-    private func pasteEditImage() {
-        guard let path = imagePathFromPasteboard(tempPrefix: "pasted-edit") else { return }
-        if !params.editImagePaths.contains(path) { params.editImagePaths.append(path) }
-    }
 }
 
 extension View {

@@ -17,10 +17,12 @@ final class ParamsPanelState {
     var guidance: Double = 1.0
     var quantize: Int = 8
     var lowRam: Bool = false
+    var vaeTileSize: Int?
     var loras: [LoraEntry] = []
     var imagePath: String = ""
     var imageStrength: Double = 0.75
     var isEditMode: Bool = false
+    var matchSourceDimensions: Bool = false
     var editImagePaths: [String] = []
     var board: String = ""
 
@@ -29,6 +31,10 @@ final class ParamsPanelState {
         case .ideogram4: .ideogram4
         case .krea2: .krea2
         case .zimageTurbo, .zimage: .zimage
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: .mageFlow
+        case .qwenImage, .qwenImageEdit: .qwen
+        case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: .fibo
         default: .flux
         }
     }
@@ -45,6 +51,7 @@ final class ParamsPanelState {
         guidance = d.guidance
         seed = -1
         lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
         negativePrompt = d.negativePrompt
         // Build last-run lookup (safe against duplicate paths). Only include FLUX LoRAs —
         // the last-run list may contain Ideogram entries that the Flux runner must not receive.
@@ -63,6 +70,15 @@ final class ParamsPanelState {
         loraResult += fluxLastLoras.filter { !defaultPaths.contains($0.path) }
         loras = loraResult
         prompt = settings.lastPrompt
+    }
+
+    /// Re-reads the memory settings for the picked model. Called just before a job is
+    /// built so a Settings edit lands on this run rather than only after a relaunch,
+    /// the same contract the other families use.
+    func applyMemoryDefaults(from settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: model)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
     }
 
     /// When a generated candidate becomes the img2img reference while the
@@ -89,6 +105,14 @@ final class ParamsPanelState {
         guidance = meta.guidance
         quantize = meta.quantize
         lowRam = meta.lowRam
+        // Absent from every sidecar written before this existed, and from every
+        // other family's, so it must default off rather than carry over.
+        matchSourceDimensions = meta.matchSourceDimensions ?? false
+        // An edit is only reproducible with its references, and its prompt is an
+        // instruction ("make her wear the glasses") that means nothing to txt2img,
+        // so the mode follows what the sidecar recorded.
+        editImagePaths = meta.editImagePaths ?? []
+        isEditMode = !editImagePaths.isEmpty
         imagePath = meta.imagePath
         imageStrength = meta.imageStrength
         loras = meta.loras
@@ -150,9 +174,11 @@ final class ParamsPanelState {
             loras: loras,
             quantize: quantize,
             lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
             imagePath: imagePath,
             imageStrength: imageStrength,
             isEditMode: isEditMode,
+            matchSourceDimensions: isEditMode && matchSourceDimensions,
             editImagePaths: editImagePaths,
             board: board
         )

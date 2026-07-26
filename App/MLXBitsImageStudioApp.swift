@@ -13,6 +13,12 @@ struct MLXBitsImageStudioApp: App {
     @State private var krea2Runner = Krea2JobRunner()
     @State private var zimageStore = ZImageJobStore()
     @State private var zimageRunner = ZImageJobRunner()
+    @State private var mageFlowStore = MageFlowJobStore()
+    @State private var mageFlowRunner = MageFlowJobRunner()
+    @State private var qwenStore = QwenJobStore()
+    @State private var qwenRunner = QwenJobRunner()
+    @State private var fiboStore = FiboJobStore()
+    @State private var fiboRunner = FiboJobRunner()
     @State private var seedVR2Store = SeedVR2JobStore()
     @State private var seedVR2Runner = SeedVR2JobRunner()
     @State private var coordinator = GenerationCoordinator()
@@ -33,6 +39,12 @@ struct MLXBitsImageStudioApp: App {
                 .environment(krea2Runner)
                 .environment(zimageStore)
                 .environment(zimageRunner)
+                .environment(mageFlowStore)
+                .environment(mageFlowRunner)
+                .environment(qwenStore)
+                .environment(qwenRunner)
+                .environment(fiboStore)
+                .environment(fiboRunner)
                 .environment(seedVR2Store)
                 .environment(seedVR2Runner)
                 .environment(coordinator)
@@ -80,6 +92,17 @@ struct MLXBitsImageStudioApp: App {
         ideogram4Runner.driver = driver
         krea2Runner.driver = driver
         zimageRunner.driver = driver
+        // Mage Flow txt2img (base / RL / Turbo) rides the warm driver too — all its
+        // jobs qualify (no img2img / VLM), so MageFlowRunnerSpec.driverRequest always
+        // builds a request. Depends on the driver's mage_flow _generate_kwargs branch
+        // + TE-keep (both wired) or a warm job crashes on the ideogram default kwargs.
+        mageFlowRunner.driver = driver
+        // Qwen-Image txt2img uses the warm driver; the edit variant is CLI-only
+        // (QwenRunnerSpec.driverRequest returns nil for it).
+        qwenRunner.driver = driver
+        // FIBO uses the warm driver for valid-JSON prompts; plain-text prompts run
+        // CLI-only (they need the VLM), gated inside FiboRunnerSpec.driverRequest.
+        fiboRunner.driver = driver
         // Fold any pre-library default-LoRA list into LibraryLora.isDefault flags.
         loraLibrary.migrateLegacyDefaults(from: settings)
     }

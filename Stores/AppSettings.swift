@@ -9,6 +9,7 @@ struct ModelDefaults: Codable, Equatable {
         let guidance: Double
         let quantize: Int
         let lowRam: Bool
+        let vaeTileSize: Int?
         let negativePrompt: String
         let width: Int
         let height: Int
@@ -19,6 +20,10 @@ struct ModelDefaults: Codable, Equatable {
     var guidance: Double?
     var quantize: Int?
     var lowRam: Bool?
+    /// Tiled VAE decode size in px (`--vae-tile-size`, which implies `--vae-tiling`).
+    /// nil = decode the whole frame. Only families whose runner forwards it act on it;
+    /// mflux requires >= 128 and a multiple of 16.
+    var vaeTileSize: Int?
     var negativePrompt: String?
     var width: Int?
     var height: Int?
@@ -33,6 +38,7 @@ extension ModelDefaults {
             guidance: model.isDistilled ? 1.0 : (guidance ?? model.defaultGuidance),
             quantize: quantize ?? model.recommendedQuantize,
             lowRam: lowRam ?? false,
+            vaeTileSize: vaeTileSize,
             negativePrompt: model.supportsNegativePrompt ? (negativePrompt ?? "") : "",
             width: width ?? 1024,
             height: height ?? 1024,
@@ -89,11 +95,19 @@ class AppSettings {
         var lastKrea2: Krea2FormState?
         /// Z-Image last-used form (remembered across launches)
         var lastZImage: ZImageFormState?
+        var lastMageFlow: MageFlowFormState?
+        var lastQwen: QwenFormState?
+        var lastFibo: FiboFormState?
+        /// Local path to the Krea 2 depth-control checkpoint (required by the
+        /// krea2-controlnet CLI). Empty until the user points at the .safetensors.
+        var krea2DepthControlnetPath: String?
         /// SeedVR2 upscale defaults (remembered across launches)
         var seedVR2Use7B: Bool?
         var seedVR2Quantize: Int?
         var seedVR2Scale: Int?
         var seedVR2Softness: Double?
+        var seedVR2LowRam: Bool?
+        var seedVR2VaeTileSize: Int?
         /// Notepad
         var notepadText: String?
         /// Prompt history (recorded on job enqueue)
@@ -172,7 +186,44 @@ class AppSettings {
 
     /// Global
     var mfluxBinaryDir: String {
-        didSet { save() }
+        didSet {
+            backendCache = nil // the install changed; re-probe on next read
+            save()
+        }
+    }
+
+    /// Probed lazily and held until the directory changes: the probe lists a
+    /// directory and reads a file, which is far too much to redo on every redraw.
+    private var backendCache: MfluxBackend??
+
+    /// What the currently selected mflux install can do, or nil when the directory
+    /// holds no usable install.
+    var backend: MfluxBackend? {
+        if let backendCache { return backendCache }
+        let probed = MfluxBackend.probe(dir: mfluxBinaryDir)
+        backendCache = .some(probed)
+        return probed
+    }
+
+    /// Every mflux install found on this machine, for the backend picker.
+    var availableBackends: [MfluxBackend] {
+        MfluxBackend.discover(configured: mfluxBinaryDir)
+    }
+
+    /// True when the selected install accepts this CLI option. Callers must gate on
+    /// this before emitting a flag that only some installs declare, since a missing
+    /// one makes argparse reject the entire run rather than being ignored.
+    func acceptsFlag(_ flag: String) -> Bool {
+        backend?.accepts(flag: flag) ?? false
+    }
+
+    /// True when the selected backend ships the CLI this model generates through.
+    /// Models are still listed when unsupported, labelled with what they need, so
+    /// the app's capabilities stay discoverable rather than silently disappearing.
+    func supports(_ variant: FluxModelVariant) -> Bool {
+        guard let cli = MfluxBackend.generateCLI(for: variant) else { return true }
+        guard let backend else { return false }
+        return backend.has(cli)
     }
 
     var outputDir: String {
@@ -328,6 +379,27 @@ class AppSettings {
         didSet { save() }
     }
 
+    /// Last-used Mage Flow form, restored on next launch.
+    var lastMageFlow: MageFlowFormState? {
+        didSet { save() }
+    }
+
+    /// Last-used Qwen form, restored on next launch.
+    var lastQwen: QwenFormState? {
+        didSet { save() }
+    }
+
+    /// Last-used FIBO form, restored on next launch.
+    var lastFibo: FiboFormState? {
+        didSet { save() }
+    }
+
+    /// Local path to the Krea 2 depth-control checkpoint (.safetensors). Required
+    /// by the krea2-controlnet CLI; the Krea 2 depth panel gates on it.
+    var krea2DepthControlnetPath: String {
+        didSet { save() }
+    }
+
     // MARK: - SeedVR2 upscale defaults
 
     /// Default SeedVR2 model size: false = 3B (fast), true = 7B (quality).
@@ -347,6 +419,16 @@ class AppSettings {
 
     /// Default SeedVR2 softness (0.0–1.0).
     var seedVR2Softness: Double {
+        didSet { save() }
+    }
+
+    /// Default SeedVR2 low-RAM mode.
+    var seedVR2LowRam: Bool {
+        didSet { save() }
+    }
+
+    /// Default SeedVR2 tiled-decode size in px; 0 means decode the whole frame.
+    var seedVR2VaeTileSize: Int {
         didSet { save() }
     }
 
@@ -538,10 +620,17 @@ class AppSettings {
         lastIdeogramSeed = s.lastIdeogramSeed
         lastKrea2 = s.lastKrea2
         lastZImage = s.lastZImage
+        lastMageFlow = s.lastMageFlow
+        lastQwen = s.lastQwen
+        lastFibo = s.lastFibo
+        krea2DepthControlnetPath = s.krea2DepthControlnetPath
+            ?? Self.defaultKrea2DepthCheckpoint()
         seedVR2Use7B = s.seedVR2Use7B ?? false
         seedVR2Quantize = s.seedVR2Quantize ?? 8
         seedVR2Scale = s.seedVR2Scale ?? 2
         seedVR2Softness = s.seedVR2Softness ?? 0.0
+        seedVR2LowRam = s.seedVR2LowRam ?? false
+        seedVR2VaeTileSize = s.seedVR2VaeTileSize ?? 0
         ideogram4LowRam = s.ideogram4LowRam ?? false
         ideogram4StrictValidation = s.ideogram4StrictValidation ?? false
         ideogram4CfgEnd = s.ideogram4CfgEnd
@@ -675,10 +764,19 @@ class AppSettings {
         s.ideogram4CfgEnd = ideogram4CfgEnd
         s.lastKrea2 = lastKrea2
         s.lastZImage = lastZImage
+        s.lastMageFlow = lastMageFlow
+        s.lastQwen = lastQwen
+        s.lastFibo = lastFibo
+        // Persist verbatim: a never-written key stays nil (and re-triggers the
+        // default pre-fill on first launch), while an explicit "" survives a
+        // deliberate clear instead of silently reverting to the default.
+        s.krea2DepthControlnetPath = krea2DepthControlnetPath
         s.seedVR2Use7B = seedVR2Use7B
         s.seedVR2Quantize = seedVR2Quantize
         s.seedVR2Scale = seedVR2Scale
         s.seedVR2Softness = seedVR2Softness
+        s.seedVR2LowRam = seedVR2LowRam
+        s.seedVR2VaeTileSize = seedVR2VaeTileSize
         s.notepadText = notepadText
         s.promptHistory = promptHistory
         s.keepModelWarm = keepModelWarm
@@ -733,6 +831,39 @@ class AppSettings {
         turbo
             ? BinaryDetector.mfluxGenerateZImageTurbo(in: mfluxBinaryDir)
             : BinaryDetector.mfluxGenerateZImage(in: mfluxBinaryDir)
+    }
+
+    /// Union ControlNet CLI (Z-Image). Present only on mflux-cv.
+    func mfluxZImageControlnetBinaryPath() -> String {
+        BinaryDetector.mfluxGenerateZImageControlnet(in: mfluxBinaryDir)
+    }
+
+    /// Depth ControlNet CLI (Krea 2). Present only on mflux-cv.
+    func mfluxKrea2ControlnetBinaryPath() -> String {
+        BinaryDetector.mfluxGenerateKrea2Controlnet(in: mfluxBinaryDir)
+    }
+
+    /// True when the Z-Image Union ControlNet CLI resolves (mflux-cv backend).
+    var hasZImageControlnet: Bool {
+        !mfluxZImageControlnetBinaryPath().isEmpty
+    }
+
+    /// True when the Krea 2 depth ControlNet CLI resolves (mflux-cv backend).
+    var hasKrea2Controlnet: Bool {
+        !mfluxKrea2ControlnetBinaryPath().isEmpty
+    }
+
+    /// True when the configured Krea 2 depth checkpoint exists on disk.
+    var krea2DepthControlnetResolved: Bool {
+        !krea2DepthControlnetPath.isEmpty
+            && FileManager.default.fileExists(atPath: krea2DepthControlnetPath)
+    }
+
+    /// The known default location of the Krea 2 depth checkpoint on the external
+    /// models disk. Returns it only when present, otherwise "".
+    private static func defaultKrea2DepthCheckpoint() -> String {
+        let known = "/Volumes/verga - Data/ai-models/controlnet/krea2-depth/depth-control-lora.safetensors"
+        return FileManager.default.fileExists(atPath: known) ? known : ""
     }
 
     func mfluxSeedVR2BinaryPath() -> String {

@@ -18,11 +18,23 @@ final class SeedVR2Job: Identifiable {
     var sourcePath: String
     /// Integer scale factor (2, 3, 4) — passed to the CLI as `--resolution Nx`.
     var scale: Int
+    /// Shortest-edge pixel target (`--resolution 1440`). When set it replaces the
+    /// scale factor, which is the only way to ask for a fixed output size or for
+    /// anything below 2x on an already-large source.
+    var shortEdge: Int?
     /// Detail-restoration strength, 0.0 (off) … 1.0 (max). CLI `--softness`.
     var softness: Double
     /// false = seedvr2-3b (fast, default), true = seedvr2-7b (quality).
     var is7B: Bool
     var quantize: Int
+    /// Low-RAM mode (`--low-ram`). SeedVR2 7B at 4x is the heaviest thing the app
+    /// runs: the transformer stays resident while the VAE decodes a latent for an
+    /// 8K-ish frame, and that decode is the peak.
+    var lowRam: Bool
+    /// Tiled VAE decode size in px (`--vae-tile-size`, which implies `--vae-tiling`);
+    /// nil decodes the whole frame. An explicit size takes precedence over the tiling
+    /// Low RAM installs on its own, so it is the lever that survives turning that on.
+    var vaeTileSize: Int?
     /// Requested seed. `-1` lets the runner pick a random seed at execution time.
     var seed: Int
     /// Output subfolder within the global output directory (the source's board).
@@ -72,9 +84,12 @@ final class SeedVR2Job: Identifiable {
         id: UUID = UUID(),
         sourcePath: String,
         scale: Int = 2,
+        shortEdge: Int? = nil,
         softness: Double = 0.0,
         is7B: Bool = false,
         quantize: Int = 8,
+        lowRam: Bool = false,
+        vaeTileSize: Int? = nil,
         seed: Int = -1,
         board: String = "Default",
         width: Int = 0,
@@ -84,9 +99,12 @@ final class SeedVR2Job: Identifiable {
         self.id = id
         self.sourcePath = sourcePath
         self.scale = scale
+        self.shortEdge = shortEdge
         self.softness = softness
         self.is7B = is7B
         self.quantize = quantize
+        self.lowRam = lowRam
+        self.vaeTileSize = vaeTileSize
         self.seed = seed
         self.board = board
         self.width = width
@@ -101,7 +119,7 @@ final class SeedVR2Job: Identifiable {
 
 extension SeedVR2Job: Codable {
     enum CodingKeys: String, CodingKey {
-        case id, sourcePath, scale, softness, is7B, quantize, seed, board, width, height
+        case id, sourcePath, scale, shortEdge, softness, is7B, quantize, lowRam, vaeTileSize, seed, board, width, height
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -112,9 +130,12 @@ extension SeedVR2Job: Codable {
             id: c.decode(UUID.self, forKey: .id),
             sourcePath: (try? c.decode(String.self, forKey: .sourcePath)) ?? "",
             scale: (try? c.decode(Int.self, forKey: .scale)) ?? 2,
+            shortEdge: try? c.decode(Int.self, forKey: .shortEdge),
             softness: (try? c.decode(Double.self, forKey: .softness)) ?? 0.0,
             is7B: (try? c.decode(Bool.self, forKey: .is7B)) ?? false,
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
+            lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
+            vaeTileSize: try? c.decode(Int.self, forKey: .vaeTileSize),
             seed: (try? c.decode(Int.self, forKey: .seed)) ?? -1,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
             width: (try? c.decode(Int.self, forKey: .width)) ?? 0,
@@ -137,9 +158,12 @@ extension SeedVR2Job: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(sourcePath, forKey: .sourcePath)
         try c.encode(scale, forKey: .scale)
+        try c.encodeIfPresent(shortEdge, forKey: .shortEdge)
         try c.encode(softness, forKey: .softness)
         try c.encode(is7B, forKey: .is7B)
         try c.encode(quantize, forKey: .quantize)
+        try c.encode(lowRam, forKey: .lowRam)
+        try c.encodeIfPresent(vaeTileSize, forKey: .vaeTileSize)
         try c.encode(seed, forKey: .seed)
         try c.encode(board, forKey: .board)
         try c.encode(width, forKey: .width)

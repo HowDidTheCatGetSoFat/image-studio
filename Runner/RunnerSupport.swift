@@ -118,6 +118,18 @@ enum RunnerSupport {
         stepFrames(in: dir).first?.path
     }
 
+    /// True pixel dimensions (not point size) of the image at `path`. Point size
+    /// compares equal across files that differ in DPI, so callers that need real
+    /// dimensions — recording an output's size, matching a mask to its source — must
+    /// use this. Returns nil when the file is missing or not a readable image.
+    static func pixelSize(ofImageAt path: String) -> CGSize? {
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return CGSize(width: w, height: h)
+    }
+
     /// Expands a multi-seed output template into per-seed paths. mflux appends
     /// `_seed_{seed}` to the stem for each seed.
     static func expandedPaths(from template: String, seeds: [Int]) -> [(seed: Int, path: String)] {

@@ -28,6 +28,13 @@ struct ModelPickerView: View {
         return repo.isEmpty ? nil : repo
     }
 
+    /// Appends what a model needs when the selected backend cannot run it. The row
+    /// stays selectable so the requirement is discoverable instead of the model
+    /// silently vanishing from the list.
+    private func menuTitle(_ title: String, _ variant: FluxModelVariant) -> String {
+        settings.supports(variant) ? title : "\(title)  (needs mflux-cv)"
+    }
+
     private var infoDescription: String {
         if let repo = ideogramOverride {
             return "Model source is overridden in Settings → Models → Ideogram (\(repo))."
@@ -51,23 +58,54 @@ struct ModelPickerView: View {
         // below them on a second row.
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                // A `Menu` (vs `Picker(.menu)`) renders as a pull-down: the menu
-                // always anchors below the button and lists every item from the
-                // top, regardless of which is selected. A popup Picker instead
-                // aligns the selected row to the button, which pushed the Flux
-                // variants off-screen when Ideogram (near the list bottom) was
-                // selected. Checkmarks below preserve the selection indicator.
+                // A `Menu` (vs `Picker(.menu)`) renders as a pull-down: it anchors
+                // below the button and lists every item from the top. A popup Picker
+                // as the control instead aligns the selected row to the button, which
+                // pushed the Flux variants off-screen when a model near the list
+                // bottom was selected.
                 Menu {
-                    ForEach(FluxModelVariant.builtIn, id: \.self) { v in
-                        modelMenuButton(v.displayName, value: v)
+                    // Inside it, inline Pickers rather than Buttons that conditionally
+                    // carry a checkmark image: AppKit reserves the icon column per
+                    // SECTION, so a hand-rolled checkmark indents only the group
+                    // holding the selection, and that indent jumps between groups as
+                    // the model changes. An inline Picker draws the native selection
+                    // mark and keeps every row on the same margin, without turning the
+                    // enclosing control back into a popup.
+                    Picker("Flux.2", selection: $model) {
+                        ForEach(FluxModelVariant.builtIn, id: \.self) { v in
+                            Text(menuTitle(v.displayName, v)).tag(v)
+                        }
                     }
-                    Divider()
-                    modelMenuButton("Ideogram 4", value: .ideogram4)
-                    modelMenuButton("Krea 2 Turbo", value: .krea2)
-                    modelMenuButton("Z-Image Turbo", value: .zimageTurbo)
-                    modelMenuButton("Z-Image", value: .zimage)
-                    Divider()
-                    modelMenuButton("Custom…", value: .custom)
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+
+                    Picker("Other models", selection: $model) {
+                        Text(menuTitle("Ideogram 4", .ideogram4)).tag(FluxModelVariant.ideogram4)
+                        Text(menuTitle("Krea 2 Turbo", .krea2)).tag(FluxModelVariant.krea2)
+                        Text(menuTitle("Z-Image Turbo", .zimageTurbo)).tag(FluxModelVariant.zimageTurbo)
+                        Text(menuTitle("Z-Image", .zimage)).tag(FluxModelVariant.zimage)
+                        Text(menuTitle("Mage Flow Turbo", .mageFlowTurbo)).tag(FluxModelVariant.mageFlowTurbo)
+                        Text(menuTitle("Mage Flow", .mageFlow)).tag(FluxModelVariant.mageFlow)
+                        Text(menuTitle("Mage Flow Base", .mageFlowBase)).tag(FluxModelVariant.mageFlowBase)
+                        Text(menuTitle("Mage Flow Edit Turbo", .mageFlowEditTurbo)).tag(FluxModelVariant.mageFlowEditTurbo)
+                        Text(menuTitle("Mage Flow Edit", .mageFlowEdit)).tag(FluxModelVariant.mageFlowEdit)
+                        Text(menuTitle("Mage Flow Edit Base", .mageFlowEditBase)).tag(FluxModelVariant.mageFlowEditBase)
+                        Text(menuTitle("Qwen-Image", .qwenImage)).tag(FluxModelVariant.qwenImage)
+                        Text(menuTitle("Qwen-Image Edit", .qwenImageEdit)).tag(FluxModelVariant.qwenImageEdit)
+                        Text(menuTitle("FIBO", .fibo)).tag(FluxModelVariant.fibo)
+                        Text(menuTitle("FIBO Lite", .fiboLite)).tag(FluxModelVariant.fiboLite)
+                        // FIBO Edit (the general editor) is intentionally not offered —
+                        // see FluxModelVariant.fiboEdit for why.
+                        Text(menuTitle("FIBO Edit RMBG", .fiboEditRMBG)).tag(FluxModelVariant.fiboEditRMBG)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+
+                    Picker("Custom", selection: $model) {
+                        Text(menuTitle("Custom…", .custom)).tag(FluxModelVariant.custom)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 } label: {
                     Text(modelMenuLabel)
                 }
@@ -87,9 +125,15 @@ struct ModelPickerView: View {
                     // Pull-down Menu to match the Model selector above (a popup
                     // Picker would align the selected row to the button instead).
                     Menu {
-                        precisionMenuButton(model.baseWeightLabel, value: 0)
-                        precisionMenuButton("Q8", value: 8)
-                        precisionMenuButton("Q4", value: 4)
+                        // Inline Picker for the same reason as the model menu above:
+                        // a hand-rolled checkmark image indents the section it lives in.
+                        Picker("Precision", selection: $quantize) {
+                            Text(model.baseWeightLabel).tag(0)
+                            Text("Q8").tag(8)
+                            Text("Q4").tag(4)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     } label: {
                         Text(precisionMenuLabel)
                     }
@@ -191,15 +235,29 @@ struct ModelPickerView: View {
         default: .red
         }
         let onDisk = model.isOnDisk(quantize: quantize, savedIn: settings.effectiveMfluxCacheDir)
-        // The disk pill is a binary download-state signal — green when cached,
-        // neutral "download" otherwise. Size-based warning colors live on the RAM
-        // pill only, so a not-yet-downloaded model never looks like a warning.
-        let diskLabel = onDisk
-            ? "≈\(String(format: "%.0f", gb)) GB cached"
-            : "≈\(String(format: "%.0f", gb)) GB to download"
-        let diskColor: Color = onDisk ? .green : .secondary
-        let diskIcon = onDisk ? "internaldrive" : "arrow.down.circle"
+        let quantizesInMemory = onDisk
+            && model.quantizesInMemory(quantize: quantize, savedIn: settings.effectiveMfluxCacheDir)
         let quantName = quantize == 0 ? model.baseWeightLabel : "Q\(quantize)"
+        // The disk pill signals load state: green "cached" when an already-quantized
+        // copy loads straight off disk; yellow "in memory" when the weights are
+        // downloaded but this precision is quantized on load (slower first start);
+        // neutral "download" when not present. Size warnings live on the RAM pill only.
+        let diskLabel: String
+        let diskColor: Color
+        let diskIcon: String
+        if !onDisk {
+            diskLabel = "≈\(String(format: "%.0f", gb)) GB to download"
+            diskColor = .secondary
+            diskIcon = "arrow.down.circle"
+        } else if quantizesInMemory {
+            diskLabel = "\(quantName) in memory"
+            diskColor = .yellow
+            diskIcon = "memorychip"
+        } else {
+            diskLabel = "≈\(String(format: "%.0f", gb)) GB cached"
+            diskColor = .green
+            diskIcon = "internaldrive"
+        }
         let qualityNote = switch quantize {
         case 0: "Full precision. Highest quality, largest footprint. Best on 64 GB Macs."
         case 8: "~50% smaller than BF16 with minimal quality loss. Recommended for most users."
@@ -207,39 +265,16 @@ struct ModelPickerView: View {
         default: ""
         }
         let diskInfoTitle = "\(model.displayName) \(quantName)"
-        let diskInfoBody = "\(quantName) weights cached locally (~\(Int(gb)) GB). \(qualityNote)"
+        let diskInfoBody = quantizesInMemory
+            ? "Weights are downloaded, but \(quantName) is quantized in memory on load "
+                + "(slower first start; no quantized copy is saved to disk). \(qualityNote)"
+            : "\(quantName) weights cached locally (~\(Int(gb)) GB). \(qualityNote)"
         return VRAMEstimate(
             label: label, color: color,
             diskLabel: diskLabel, diskColor: diskColor, diskIcon: diskIcon,
             onDisk: onDisk,
             diskInfoTitle: diskInfoTitle, diskInfoBody: diskInfoBody
         )
-    }
-
-    /// A menu row that selects `value` and shows a checkmark when active.
-    private func modelMenuButton(_ title: String, value: FluxModelVariant) -> some View {
-        Button {
-            model = value
-        } label: {
-            if model == value {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
-    }
-
-    /// A precision menu row that selects `value` and shows a checkmark when active.
-    private func precisionMenuButton(_ title: String, value: Int) -> some View {
-        Button {
-            quantize = value
-        } label: {
-            if quantize == value {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
     }
 
     // MARK: - Estimate pills (inline, beside the selector)

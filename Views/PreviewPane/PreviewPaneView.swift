@@ -8,6 +8,9 @@ enum PreviewState {
     case activeIdeogram4Job(Ideogram4Job)
     case activeKrea2Job(Krea2Job)
     case activeZImageJob(ZImageJob)
+    case activeMageFlowJob(MageFlowJob)
+    case activeQwenJob(QwenJob)
+    case activeFiboJob(FiboJob)
     case activeSeedVR2Job(SeedVR2Job)
     case galleryItem(GalleryItem)
 }
@@ -25,6 +28,12 @@ struct PreviewPaneView: View {
     var onApplyKrea2Settings: ((Krea2Metadata) -> Void)?
     var onRemixZImage: ((ZImageMetadata) -> Void)?
     var onApplyZImageSettings: ((ZImageMetadata) -> Void)?
+    var onRemixMageFlow: ((MageFlowMetadata) -> Void)?
+    var onApplyMageFlowSettings: ((MageFlowMetadata) -> Void)?
+    var onRemixQwen: ((QwenMetadata) -> Void)?
+    var onApplyQwenSettings: ((QwenMetadata) -> Void)?
+    var onRemixFibo: ((FiboMetadata) -> Void)?
+    var onApplyFiboSettings: ((FiboMetadata) -> Void)?
     let onUseInImg2Img: (String) -> Void
     let onCancel: () -> Void
     let onClear: () -> Void
@@ -147,6 +156,69 @@ struct PreviewPaneView: View {
                         zimagePendingView(job: job)
                     }
 
+                case let .activeMageFlowJob(job):
+                    switch job.status {
+                    case .running:
+                        MageFlowStepwisePreviewView(job: job, onCancel: onCancel)
+                    case .completed:
+                        MageFlowCompletedPreviewView(
+                            job: job,
+                            onRemix: onRemixMageFlow,
+                            onApplySettings: onApplyMageFlowSettings
+                        )
+                    case let .failed(msg):
+                        logFailedView(message: msg, log: job.log)
+                    case .cancelled:
+                        cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
+                    }
+
+                case let .activeQwenJob(job):
+                    switch job.status {
+                    case .running:
+                        QwenStepwisePreviewView(job: job, onCancel: onCancel)
+
+                    case .completed:
+                        QwenCompletedPreviewView(
+                            job: job,
+                            onRemix: onRemixQwen,
+                            onApplySettings: onApplyQwenSettings
+                        )
+
+                    case let .failed(msg):
+                        logFailedView(message: msg, log: job.log)
+
+                    case .cancelled:
+                        cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
+                    }
+
+                case let .activeFiboJob(job):
+                    switch job.status {
+                    case .running:
+                        FiboStepwisePreviewView(job: job, onCancel: onCancel)
+
+                    case .completed:
+                        FiboCompletedPreviewView(
+                            job: job,
+                            onRemix: onRemixFibo,
+                            onApplySettings: onApplyFiboSettings
+                        )
+
+                    case let .failed(msg):
+                        logFailedView(message: msg, log: job.log)
+
+                    case .cancelled:
+                        cancelledView
+
+                    case .pending:
+                        queuedView(name: job.displayName)
+                    }
+
                 case let .activeSeedVR2Job(job):
                     switch job.status {
                     case .running:
@@ -176,6 +248,12 @@ struct PreviewPaneView: View {
                         onApplyKrea2Settings: onApplyKrea2Settings,
                         onRemixZImage: onRemixZImage,
                         onApplyZImageSettings: onApplyZImageSettings,
+                        onRemixMageFlow: onRemixMageFlow,
+                        onApplyMageFlowSettings: onApplyMageFlowSettings,
+                        onRemixQwen: onRemixQwen,
+                        onApplyQwenSettings: onApplyQwenSettings,
+                        onRemixFibo: onRemixFibo,
+                        onApplyFiboSettings: onApplyFiboSettings,
                         onUseInImg2Img: onUseInImg2Img,
                         onEditBoxesOverImage: onEditBoxesOverImage,
                         onShowFullSize: onShowFullSize,
@@ -253,6 +331,18 @@ struct PreviewPaneView: View {
             return true
 
         case let .activeZImageJob(job):
+            if case .running = job.status { return false }
+            return true
+
+        case let .activeMageFlowJob(job):
+            if case .running = job.status { return false }
+            return true
+
+        case let .activeQwenJob(job):
+            if case .running = job.status { return false }
+            return true
+
+        case let .activeFiboJob(job):
             if case .running = job.status { return false }
             return true
 
@@ -415,6 +505,51 @@ struct PreviewPaneView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    /// Queue and failure views for the families added by this fork. They take strings
+    /// rather than a job so one pair covers Mage Flow, Qwen and FIBO. The failure view
+    /// shows the log, which for these families carries the argparse rejection or the
+    /// missing-CLI message that says what to actually do about it.
+    private func queuedView(name: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "clock")
+                .font(.system(size: 40))
+                .foregroundStyle(.tertiary)
+            Text("Waiting in queue")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            Text(name)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func logFailedView(message: String, log: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                Text("Generation failed")
+                    .font(.headline)
+                Spacer()
+            }
+            .padding()
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(log.isEmpty ? message : log)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    Color.clear.frame(height: 1).id("errEnd")
+                }
+                .onAppear { proxy.scrollTo("errEnd") }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func pendingView(job: FluxJob) -> some View {

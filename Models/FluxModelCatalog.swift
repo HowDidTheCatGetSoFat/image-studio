@@ -9,6 +9,52 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     case krea2
     case zimageTurbo = "z-image-turbo"
     case zimage = "z-image"
+    case mageFlowTurbo = "mage-flow-turbo"
+    case mageFlow = "mage-flow"
+    case mageFlowBase = "mage-flow-base"
+    /// Mage Flow Edit — the multi-reference edit half of the family, one checkpoint
+    /// per txt2img sibling. Driven by `mflux-generate-mage-flow-edit`: it conditions
+    /// on one or more reference images (`--image-paths`) plus the prompt.
+    case mageFlowEditTurbo = "mage-flow-edit-turbo"
+    case mageFlowEdit = "mage-flow-edit"
+    case mageFlowEditBase = "mage-flow-edit-base"
+    /// Qwen-Image (txt2img) and Qwen-Image Edit (multi-image reference edit) —
+    /// two DISTINCT checkpoints selected in the picker, sharing the ``.qwen``
+    /// ``ModelFamily`` and one ``QwenJob`` (which carries both the img2img and the
+    /// multi-image-edit inputs). Available when the mflux backend ships
+    /// `mflux-generate-qwen` / `mflux-generate-qwen-edit` (mflux-cv today).
+    case qwenImage = "qwen-image"
+    case qwenImageEdit = "qwen-image-edit"
+    /// FIBO (Bria) — JSON-native txt2img. `fibo` base (CFG, ~50 steps) and
+    /// `fibo-lite` distilled (guidance 1.0, few-step). Gated HF repos. Share the
+    /// ``.fibo`` ``ModelFamily``; carried on ``FiboJob``.
+    case fibo
+    case fiboLite = "fibo-lite"
+    /// FIBO Edit (Bria Fibo-Edit) — general instruction-based image editing: a
+    /// plain-language edit instruction (the FIBO-VLM structures it against the
+    /// source image) rewrites the pixels. CLI-only (`mflux-generate-fibo-edit`);
+    /// shares the ``.fibo`` family + ``FiboJob``.
+    ///
+    /// NOT SELECTABLE: the published `briaai/Fibo-Edit` weights don't work. The model
+    /// ignores the conditioning image and generates from the text alone — a rich
+    /// scene JSON reproduces the described scene buried in colour noise, and a short
+    /// instruction produces pure noise. Isolated across quantize (bf16/Q8), guidance
+    /// (1.0/3.5/5.0, i.e. CFG on and off) and prompt length; the sibling
+    /// `Fibo-Edit-RMBG` checkpoint is clean through the exact same code path, its
+    /// 846 transformer tensor names match one-for-one, and base FIBO is clean with
+    /// CFG — so this is the checkpoint, not the port or the arguments. Narrowed to
+    /// the transformer: the two repos ship byte-identical `vae` and `text_encoder`
+    /// blobs, and the `transformer_old/` the repo also publishes fails exactly the
+    /// same way (tested — so it is not a case of the base pipeline's weights having
+    /// been uploaded in place of the edit-trained ones, which the shared
+    /// `_name_or_path: …/base_pipeline/transformer` had suggested).
+    /// Everything below stays wired: re-listing it in ``allModels`` and the picker is
+    /// all it takes once upstream fixes the weights.
+    case fiboEdit = "fibo-edit"
+    /// FIBO Edit RMBG (Bria Fibo-Edit-RMBG) — background removal: produces an RGBA
+    /// cutout of the subject (original RGB + generated alpha matte) plus an optional
+    /// grayscale matte file. Same edit CLI/panel as ``.fiboEdit``.
+    case fiboEditRMBG = "fibo-edit-rmbg"
     case custom
 
     /// Flux.2 variants only — used for base-model pickers and LoRA sections.
@@ -18,7 +64,14 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
 
     /// All non-custom models shown in Settings → Models.
     static var allModels: [Self] {
-        builtIn + [.ideogram4, .krea2, .zimageTurbo, .zimage]
+        builtIn + [
+            .ideogram4, .krea2, .zimageTurbo, .zimage,
+            .mageFlowTurbo, .mageFlow, .mageFlowBase,
+            .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase,
+            .qwenImage, .qwenImageEdit,
+            // .fiboEdit is deliberately absent — see the case's docs (upstream weights).
+            .fibo, .fiboLite, .fiboEditRMBG,
+        ]
     }
 
     /// Returns true if the HF hub model directory is fully downloaded: no in-flight
@@ -77,8 +130,75 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         self == .zimageTurbo
     }
 
+    /// All Mage Flow variants (base + RL + distilled Turbo). They share the
+    /// ``.mageFlow`` ``ModelFamily`` and one generation pipeline.
+    var isMageFlow: Bool {
+        self == .mageFlowTurbo || self == .mageFlow || self == .mageFlowBase || isMageFlowEdit
+    }
+
+    /// The multi-reference edit checkpoints specifically: they take `--image-paths`,
+    /// run a different CLI, and have no warm-driver path.
+    var isMageFlowEdit: Bool {
+        self == .mageFlowEditTurbo || self == .mageFlowEdit || self == .mageFlowEditBase
+    }
+
+    /// The distilled/few-step Mage Flow Turbo specifically (guidance 1.0, no CFG).
+    var isMageFlowTurbo: Bool {
+        self == .mageFlowTurbo || self == .mageFlowEditTurbo
+    }
+
+    /// Both Qwen checkpoints (txt2img + multi-image edit). They share the
+    /// ``.qwen`` ``ModelFamily`` and one ``QwenJob``.
+    var isQwen: Bool {
+        self == .qwenImage || self == .qwenImageEdit
+    }
+
+    /// The multi-image reference-edit checkpoint specifically (uses --image-paths,
+    /// CLI-only, no warm driver).
+    var isQwenImageEdit: Bool {
+        self == .qwenImageEdit
+    }
+
+    /// All FIBO variants (base + distilled Lite + Edit + Edit RMBG). They share the
+    /// ``.fibo`` ``ModelFamily`` and one ``FiboJob``.
+    var isFibo: Bool {
+        self == .fibo || self == .fiboLite || self == .fiboEdit || self == .fiboEditRMBG
+    }
+
+    /// The distilled/guidance-free FIBO Lite specifically.
+    var isFiboLite: Bool {
+        self == .fiboLite
+    }
+
+    /// Either image-editing variant (`mflux-generate-fibo-edit`): needs a source
+    /// image, takes a plain-language edit instruction plus an optional mask. CLI
+    /// -only, no warm driver, no structured scene editor.
+    var isFiboEdit: Bool {
+        self == .fiboEdit || self == .fiboEditRMBG
+    }
+
+    /// The background-removal edit variant specifically (Fibo-Edit-RMBG): outputs an
+    /// RGBA cutout and can also save the grayscale matte.
+    var isFiboEditRMBG: Bool {
+        self == .fiboEditRMBG
+    }
+
     var isFlux: Bool {
-        !isIdeogram4 && !isKrea2 && !isZImage && self != .custom
+        !isIdeogram4 && !isKrea2 && !isZImage && !isMageFlow && !isQwen && !isFibo && self != .custom
+    }
+
+    /// The ``ModelFamily`` this variant belongs to. Used to classify a gallery image
+    /// by its recorded variant when the filename prefix is ambiguous (older app
+    /// versions saved z-image/krea2 generations as generic `image_*.png` with a
+    /// Flux-shaped sidecar whose `model` names the real variant).
+    var family: ModelFamily {
+        if isIdeogram4 { return .ideogram4 }
+        if isKrea2 { return .krea2 }
+        if isZImage { return .zimage }
+        if isMageFlow { return .mageFlow }
+        if isQwen { return .qwen }
+        if isFibo { return .fibo }
+        return .flux
     }
 
     var displayName: String {
@@ -91,12 +211,25 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "Krea 2 Turbo"
         case .zimageTurbo: "Z-Image Turbo"
         case .zimage: "Z-Image"
+        case .mageFlowTurbo: "Mage Flow Turbo"
+        case .mageFlow: "Mage Flow"
+        case .mageFlowBase: "Mage Flow Base"
+        case .mageFlowEditTurbo: "Mage Flow Edit Turbo"
+        case .mageFlowEdit: "Mage Flow Edit"
+        case .mageFlowEditBase: "Mage Flow Edit Base"
+        case .qwenImage: "Qwen-Image"
+        case .qwenImageEdit: "Qwen-Image Edit"
+        case .fibo: "FIBO"
+        case .fiboLite: "FIBO Lite"
+        case .fiboEdit: "FIBO Edit"
+        case .fiboEditRMBG: "FIBO Edit RMBG"
         case .custom: "Custom Model"
         }
     }
 
     var isDistilled: Bool {
-        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo
+        self == .flux2Klein4B || self == .flux2Klein9B || self == .zimageTurbo || self == .mageFlowTurbo || self == .mageFlowEditTurbo
+            || self == .fiboLite
     }
 
     var defaultSteps: Int {
@@ -105,6 +238,16 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: 8 // turbo reference default
         case .zimageTurbo: 9 // mflux z-image-turbo default
         case .zimage: 50 // mflux z-image default
+        case .mageFlowTurbo: 4 // mflux mage-flow-turbo default
+        case .mageFlow: 20 // RL-enhanced default
+        case .mageFlowBase: 30 // base default
+        case .mageFlowEditTurbo: 4 // mflux mage-flow-edit-turbo default
+        case .mageFlowEdit, .mageFlowEditBase: 30 // MODEL_INFERENCE_STEPS
+        case .qwenImage, .qwenImageEdit: 20 // Qwen-Image reference default
+        case .fibo: 50 // base FIBO typical
+        case .fiboLite: 8 // distilled few-step
+        case .fiboEdit: 50 // fibo-edit MODEL_INFERENCE_STEPS
+        case .fiboEditRMBG: 10 // fibo-edit-rmbg MODEL_INFERENCE_STEPS
         default: isDistilled ? 4 : 50
         }
     }
@@ -115,12 +258,29 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: 1.0 // turbo reference (CFG 1.0)
         case .zimageTurbo: 1.0 // guidance-free turbo (model forces guidance 0)
         case .zimage: 3.5 // base model classifier-free guidance
+        case .mageFlowTurbo: 1.0 // turbo runs at guidance 1.0 (no CFG)
+        case .mageFlow, .mageFlowBase: 5.0 // classifier-free guidance
+        case .mageFlowEditTurbo: 1.0 // distilled edit variant, no CFG
+        case .mageFlowEdit, .mageFlowEditBase: 5.0 // classifier-free guidance
+        case .qwenImage: 3.5 // GUIDANCE_SCALE
+        case .qwenImageEdit: 2.5 // GUIDANCE_SCALE_KONTEXT
+        case .fibo: 5.0 // base FIBO typical
+        case .fiboLite: 1.0 // distilled, no CFG
+        // Bria's Fibo-Edit reference uses guidance_scale=5; mflux falls back to its
+        // generic 3.5 only because the model ships no per-model default.
+        case .fiboEdit: 5.0
+        case .fiboEditRMBG: 1.0 // fibo-edit-rmbg FIBO_EDIT_RMBG_GUIDANCE_DEFAULT
         default: isDistilled ? 1.0 : 3.5
         }
     }
 
     var supportsNegativePrompt: Bool {
-        self == .custom || self == .zimage
+        // Not `.custom`: a custom repo is driven through the FLUX.2 CLIs, and those
+        // reject the flag outright ("--negative-prompt is not supported for FLUX.2"),
+        // so offering the field only produced a hard argparse failure on every run.
+        self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
+            || self == .mageFlowEdit || self == .mageFlowEditBase
+            || self == .fibo || isFiboEdit
     }
 
     /// Soft cap (in estimated tokens) for the prompt field, or `nil` to hide the
@@ -130,8 +290,13 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// `custom` has an unknown encoder.
     var promptTokenSoftCap: Int? {
         switch self {
-        case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B, .krea2: 512
+        case .flux2Klein4B, .flux2Klein9B, .flux2KleinBase4B, .flux2KleinBase9B: 512
+        case .krea2: 1024 // krea/Krea-2 qwen3vl tokenizer max_length=1024
         case .zimageTurbo, .zimage: 512 // Qwen3-4B encoder at max_sequence_length=512
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: nil // Qwen3-VL encoder, 2048-token window
+        case .qwenImage, .qwenImageEdit: nil // Qwen2.5-VL 7B encoder, long context
+        case .fibo, .fiboLite, .fiboEdit, .fiboEditRMBG: nil // JSON prompt / SmolLM3 encoder
         case .ideogram4, .custom: nil
         }
     }
@@ -143,6 +308,11 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .ideogram4: 28.0 // FP8 checkpoint
         case .krea2: 27.0 // krea/Krea-2-Turbo (~26.6 GB bf16)
         case .zimageTurbo, .zimage: 20.0 // 6.15B DiT + Qwen3-4B encoder + VAE, bf16
+        case .mageFlowTurbo, .mageFlow, .mageFlowBase,
+             .mageFlowEditTurbo, .mageFlowEdit, .mageFlowEditBase: 17.5 // ~17.5 GB bf16
+        case .qwenImage, .qwenImageEdit: 58.0 // 20B DiT + Qwen2.5-VL 7B encoder + VAE, bf16
+        case .fibo, .fiboLite: 24.0 // ~24 GB bf16 (DiT + SmolLM3 encoder + VAE)
+        case .fiboEdit, .fiboEditRMBG: 24.0 // Fibo-Edit: ~24 GB bf16 (edit DiT + encoder + VAE)
         case .custom: 0
         }
     }
@@ -156,6 +326,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea/Krea-2-Turbo" // official repo; rawValue "krea2" is reserved for local paths/keys
         case .zimageTurbo: "Tongyi-MAI/Z-Image-Turbo"
         case .zimage: "Tongyi-MAI/Z-Image"
+        case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
+        case .mageFlow: "microsoft/Mage-Flow"
+        case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .mageFlowEditTurbo: "microsoft/Mage-Flow-Edit-Turbo"
+        case .mageFlowEdit: "microsoft/Mage-Flow-Edit"
+        case .mageFlowEditBase: "microsoft/Mage-Flow-Edit-Base"
+        case .qwenImage: "Qwen/Qwen-Image-2512"
+        case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
+        case .fibo: "briaai/FIBO"
+        case .fiboLite: "briaai/Fibo-lite"
+        case .fiboEdit: "briaai/Fibo-Edit"
+        case .fiboEditRMBG: "briaai/Fibo-Edit-RMBG"
         default: rawValue
         }
     }
@@ -176,6 +358,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea/Krea-2-Turbo"
         case .zimageTurbo: "Tongyi-MAI/Z-Image-Turbo"
         case .zimage: "Tongyi-MAI/Z-Image"
+        case .mageFlowTurbo: "microsoft/Mage-Flow-Turbo"
+        case .mageFlow: "microsoft/Mage-Flow"
+        case .mageFlowBase: "microsoft/Mage-Flow-Base"
+        case .mageFlowEditTurbo: "microsoft/Mage-Flow-Edit-Turbo"
+        case .mageFlowEdit: "microsoft/Mage-Flow-Edit"
+        case .mageFlowEditBase: "microsoft/Mage-Flow-Edit-Base"
+        case .qwenImage: "Qwen/Qwen-Image-2512"
+        case .qwenImageEdit: "Qwen/Qwen-Image-Edit-2511"
+        case .fibo: "briaai/FIBO"
+        case .fiboLite: "briaai/Fibo-lite"
+        case .fiboEdit: "briaai/Fibo-Edit"
+        case .fiboEditRMBG: "briaai/Fibo-Edit-RMBG"
         case .custom: nil
         }
     }
@@ -191,6 +385,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         case .krea2: "krea-2-turbo"
         case .zimageTurbo: "z-image-turbo"
         case .zimage: "tongyi-mai--z-image"
+        case .mageFlowTurbo: "mage-flow-turbo"
+        case .mageFlow: "microsoft--mage-flow"
+        case .mageFlowBase: "mage-flow-base"
+        case .mageFlowEditTurbo: "mage-flow-edit-turbo"
+        case .mageFlowEdit: "microsoft--mage-flow-edit"
+        case .mageFlowEditBase: "mage-flow-edit-base"
+        case .qwenImage: "qwen-image-2512"
+        case .qwenImageEdit: "qwen-image-edit-2511"
+        case .fibo: "briaai--fibo"
+        case .fiboLite: "fibo-lite"
+        case .fiboEdit: "briaai--fibo-edit"
+        case .fiboEditRMBG: "fibo-edit-rmbg"
         case .custom: ""
         }
     }
@@ -201,11 +407,34 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
         let hubDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: hubDir.path) else { return false }
-        let key = rawValue.lowercased()
-        let match = entries.first { $0.lowercased().contains(key) }
-            ?? (!bf16CacheKey.isEmpty ? entries.first { $0.lowercased().contains(bf16CacheKey) } : nil)
+        // Match the EXACT bf16 hub dir derived from the repo id: a base repo name is
+        // a prefix of its sibling's cache dir (z-image ⊂ z-image-turbo, briaai/FIBO ⊂
+        // Fibo-lite, qwen-image ⊂ qwen-image-edit-2511), so a substring match
+        // false-positives on the sibling. Fall back to the substring key only when
+        // there's no bf16 repo id (e.g. Ideogram).
+        let match: String?
+        if let repo = bf16HFRepoID {
+            let cacheName = "models--" + repo.replacingOccurrences(of: "/", with: "--")
+            match = entries.first { $0.caseInsensitiveCompare(cacheName) == .orderedSame }
+        } else if !bf16CacheKey.isEmpty {
+            match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+        } else {
+            match = entries.first { $0.lowercased().contains(rawValue.lowercased()) }
+        }
         guard let match else { return false }
         return Self.isCompleteHFCache(at: hubDir.appendingPathComponent(match))
+    }
+
+    /// Whether generating at this quantize level will quantize the weights IN MEMORY
+    /// on load (a slower first start), versus loading an already-quantized copy from
+    /// disk (a pre-quantized repo or an mflux-saved dir). BF16 (quantize 0) never
+    /// quantizes. FIBO always quantizes in memory (its VAE doesn't survive mflux-save);
+    /// the mflux-save families quantize in memory only until their first saved dir exists.
+    func quantizesInMemory(quantize: Int, savedIn cacheDir: URL) -> Bool {
+        guard self != .custom, quantize > 0 else { return false }
+        if preQuantizedRepoID(quantize: quantize) != nil, isOnDisk(quantize: quantize) { return false }
+        if Self.hasSavedWeights(at: savedModelPath(quantize: quantize, in: cacheDir)) { return false }
+        return true
     }
 
     /// Local path where mflux-save writes quantized weights for this model + quantize level.
@@ -265,6 +494,31 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             default: return 20
             }
         }
+        // Mage Flow quantizes the transformer; the Qwen3-VL encoder + VAE stay BF16.
+        if isMageFlow {
+            switch quantize {
+            case 4: return 10
+            case 8: return 14
+            default: return 17
+            }
+        }
+        // Qwen quantizes only the 20B transformer; the Qwen2.5-VL 7B encoder + VAE
+        // stay BF16, so the footprint sits well above the generic BF16×factor.
+        if isQwen {
+            switch quantize {
+            case 4: return 25
+            case 8: return 35
+            default: return 58
+            }
+        }
+        // FIBO quantizes the transformer; the SmolLM3 encoder + VAE stay BF16.
+        if isFibo {
+            switch quantize {
+            case 4: return 10
+            case 8: return 15
+            default: return 24
+            }
+        }
         let factor: Double = quantize == 4 ? 0.25 : quantize == 8 ? 0.5 : 1.0
         return approximateBF16SizeGB * factor
     }
@@ -292,6 +546,10 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     /// Returns the HF hub cache directory URL for the given quantize level, only if fully downloaded.
     func onDiskURL(quantize: Int) -> URL? {
         guard self != .custom else { return nil }
+        // FIBO quantizes IN MEMORY from the bf16 repo (no pre-quantized repo, no
+        // mflux-save dir), so a quantized level is on disk exactly when bf16 is —
+        // resolve any quantize>0 to the bf16 hub dir.
+        if isFibo, quantize > 0 { return onDiskURL(quantize: 0) }
         let hubDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".cache/huggingface/hub")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: hubDir.path) else { return nil }
@@ -312,8 +570,18 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
             let key = rawValue.lowercased()
             match = entries.first { $0.lowercased().contains(key) && $0.contains("4bit") }
         default:
-            guard !bf16CacheKey.isEmpty else { return nil }
-            match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+            // Match the EXACT bf16 hub dir derived from the repo id, not a substring:
+            // a base repo name is a prefix of its sibling's cache dir (briaai/FIBO ⊂
+            // models--briaai--Fibo-lite, Tongyi-MAI/Z-Image ⊂ …--Z-Image-Turbo), so a
+            // `contains(bf16CacheKey)` match false-positives on the sibling.
+            if let repo = bf16HFRepoID {
+                let cacheName = "models--" + repo.replacingOccurrences(of: "/", with: "--")
+                match = entries.first { $0.caseInsensitiveCompare(cacheName) == .orderedSame }
+            } else if !bf16CacheKey.isEmpty {
+                match = entries.first { $0.lowercased().contains(bf16CacheKey) }
+            } else {
+                return nil
+            }
         }
         guard let match else { return nil }
         let url = hubDir.appendingPathComponent(match)

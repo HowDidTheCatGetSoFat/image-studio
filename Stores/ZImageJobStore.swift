@@ -57,6 +57,13 @@ final class ZImageJobStore {
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
                 loras: batchJob.loras,
+                lowRam: batchJob.lowRam,
+                vaeTileSize: batchJob.vaeTileSize,
+                sigmaSchedule: batchJob.sigmaSchedule,
+                imagePath: batchJob.imagePath,
+                imageStrength: batchJob.imageStrength,
+                controls: batchJob.controls,
+                controlnetStrength: batchJob.controlnetStrength,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

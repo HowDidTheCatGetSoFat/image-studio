@@ -31,6 +31,9 @@ struct SettingsView: View {
     @State private var selectedTab: SettingsTab = .generation
     @State private var showingOutputDirPrompt: Bool = false
     @State private var mfluxSetupPhase: SetupPhase = .idle
+    /// Which distribution the last install attempt was for, so Retry repeats that
+    /// choice instead of quietly substituting another one.
+    @State private var mfluxSetupDistribution: MfluxInstaller.Distribution = .fork
     @State private var loraFamily: ModelFamily = .flux
     @State private var loraTabMode: LoraTabMode = .library
     @State private var hfTokenDraft: String = ""
@@ -178,9 +181,17 @@ struct SettingsView: View {
             Spacer()
             switch mfluxSetupPhase {
             case .idle:
-                Button("Install Automatically") { Task { await installMflux() } }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                Menu {
+                    ForEach(MfluxInstaller.Distribution.allCases) { dist in
+                        Button(dist.displayName) { Task { await installMflux(dist) } }
+                    }
+                } label: {
+                    Text("Install Automatically")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .fixedSize()
 
             case .installing:
                 HStack(spacing: 6) {
@@ -191,7 +202,7 @@ struct SettingsView: View {
             case let .failed(msg):
                 HStack(spacing: 8) {
                     Text(msg).font(.caption).foregroundStyle(.red).lineLimit(2)
-                    Button("Retry") { Task { await installMflux() } }
+                    Button("Retry") { Task { await installMflux(mfluxSetupDistribution) } }
                         .buttonStyle(.bordered).controlSize(.small)
                 }
             }
@@ -232,23 +243,114 @@ struct SettingsView: View {
 
     // MARK: - Advanced
 
+    /// What the selected install can run, so the difference between published mflux
+    /// and the mflux-cv fork is visible here instead of surfacing as a "binary not
+    /// found" once a job is already queued.
+    @ViewBuilder
+    private func backendCapabilities(_ s: AppSettings) -> some View {
+        if s.backend != nil {
+            let families: [(String, FluxModelVariant)] = [
+                ("FLUX.2", .flux2Klein9B), ("Ideogram 4", .ideogram4), ("Krea 2", .krea2),
+                ("Z-Image", .zimageTurbo), ("Mage Flow", .mageFlowTurbo),
+                ("Qwen", .qwenImage), ("Qwen Edit", .qwenImageEdit), ("FIBO", .fibo),
+                ("FIBO Edit", .fiboEditRMBG),
+            ]
+            // Reported per CLI, never inferred from the distribution name: an install
+            // can ship some of the extra families and not others (an older fork build,
+            // or a patched upstream one), so "it is the fork" says nothing reliable
+            // about what is actually runnable.
+            let missing = families.filter { !s.supports($0.1) }.map(\.0)
+            HStack(spacing: 6) {
+                Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(missing.isEmpty ? .green : .orange)
+                Text(missing.isEmpty
+                    ? "Every family this app supports is available."
+                    : "Unavailable here: \(missing.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !missing.isEmpty {
+                Text("Those need CLIs this install does not ship — the mflux-cv fork provides them. "
+                    + "They stay listed in the model menu, marked with what they need.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                Text("No mflux install found in this directory.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+
     private var advancedTab: some View {
         @Bindable var s = settings
         return Form {
-            Section("mflux Binary") {
+            Section("mflux Backend") {
+                let found = s.availableBackends
+                if !found.isEmpty {
+                    Picker("Install", selection: $s.mfluxBinaryDir) {
+                        ForEach(found) { backend in
+                            Text(backend.displayName).tag(backend.binaryDir)
+                        }
+                        // Keeps a hand-picked directory selectable even when it is not
+                        // one of the discovered ones.
+                        if !found.contains(where: { $0.binaryDir == s.mfluxBinaryDir }) {
+                            Text(s.mfluxBinaryDir.isEmpty ? "Not set" : s.mfluxBinaryDir)
+                                .tag(s.mfluxBinaryDir)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
                 HStack {
                     TextField("Binary directory", text: $s.mfluxBinaryDir)
                         .textFieldStyle(.roundedBorder)
                     Button("Browse…") { browseBinaryDir() }
                 }
-                HStack {
-                    let path = BinaryDetector.mfluxGenerateFlux2(in: s.mfluxBinaryDir)
-                    let exists = !path.isEmpty && FileManager.default.fileExists(atPath: path)
-                    Image(systemName: exists ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(exists ? .green : .red)
-                    Text(path.isEmpty ? "Not found" : path)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
+                backendCapabilities(s)
+                // Provisioning either distribution into its own app-owned venv means
+                // both can sit installed at once and switching is just a pick above.
+                ForEach(MfluxInstaller.Distribution.allCases) { dist in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(dist.displayName).font(.caption)
+                            Text(dist.summary).font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                        if MfluxInstaller.isInstalled(dist) {
+                            let dir = MfluxInstaller.binaryDir(for: dist)
+                            if s.mfluxBinaryDir == dir {
+                                Text("in use").font(.caption2).foregroundStyle(.secondary)
+                            } else {
+                                Button("Use") { s.mfluxBinaryDir = dir }
+                                    .controlSize(.small)
+                            }
+                        } else {
+                            Button("Install") { Task { await installMflux(dist) } }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+            }
+
+            if s.hasKrea2Controlnet {
+                Section("Krea 2 Depth ControlNet") {
+                    HStack {
+                        TextField("Depth checkpoint (.safetensors)", text: $s.krea2DepthControlnetPath)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Browse…") { browseKrea2DepthCheckpoint() }
+                    }
+                    HStack {
+                        let path = s.krea2DepthControlnetPath
+                        let exists = !path.isEmpty && FileManager.default.fileExists(atPath: path)
+                        Image(systemName: exists ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(exists ? .green : .red)
+                        Text(path.isEmpty ? "Required for Krea 2 depth ControlNet" : path)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
                 }
             }
 
@@ -352,6 +454,17 @@ struct SettingsView: View {
                             Text(policy.displayName).tag(policy)
                         }
                     }
+                    // Stated rather than silently differing: several families keep the
+                    // text encoder resident regardless, because the warm driver has no
+                    // path to reload one it dropped, so evicting it would break the next
+                    // warm run. The same job frees it on the command-line path, which is
+                    // what Low RAM selects.
+                    Text("Z-Image, Mage Flow, Qwen, FIBO and Ideogram 4 keep their text encoder "
+                        + "resident whatever this says — the driver cannot reload one it drops. "
+                        + "Turn on Low RAM for that model to run through the command line, which "
+                        + "frees it.")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("Keep Model Warm")
@@ -392,10 +505,11 @@ struct SettingsView: View {
     // MARK: - Helpers
 
     @MainActor
-    private func installMflux() async {
+    private func installMflux(_ distribution: MfluxInstaller.Distribution) async {
+        mfluxSetupDistribution = distribution
         mfluxSetupPhase = .installing
         do {
-            settings.mfluxBinaryDir = try await MfluxInstaller.install()
+            settings.mfluxBinaryDir = try await MfluxInstaller.install(distribution)
             mfluxSetupPhase = .idle
         } catch {
             mfluxSetupPhase = .failed(error.localizedDescription)
@@ -420,6 +534,17 @@ struct SettingsView: View {
         panel.title = "Choose mflux Binary Directory"
         if panel.runModal() == .OK, let url = panel.url {
             settings.mfluxBinaryDir = url.path
+        }
+    }
+
+    private func browseKrea2DepthCheckpoint() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsOtherFileTypes = true
+        panel.title = "Choose Krea 2 Depth Checkpoint (.safetensors)"
+        if panel.runModal() == .OK, let url = panel.url {
+            settings.krea2DepthControlnetPath = url.path
         }
     }
 

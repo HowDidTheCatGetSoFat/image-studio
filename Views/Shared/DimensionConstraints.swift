@@ -22,6 +22,13 @@ struct DimensionConstraints: Equatable {
     /// renders while keeping the floor above the model's minimum.
     static let zimage = Self(range: 256 ... 2048, step: 16, maxArea: nil)
 
+    /// Qwen: per-axis 256–2048, multiples of 16. The Qwen editor rounds dimensions
+    /// to multiples of 16; condition-image sizes are handled internally by mflux.
+    static let qwen = Self(range: 256 ... 2048, step: 16, maxArea: nil)
+
+    /// FIBO: per-axis 256–2048, multiples of 16.
+    static let fibo = Self(range: 256 ... 2048, step: 16, maxArea: nil)
+
     /// FLUX.2 (all variants — distilled *klein* and dev *klein-base*, 4B and 9B —
     /// share one architecture and the same ~4 MP ceiling). Multiples of 32 to match
     /// the FLUX.2 VAE stride. The per-axis ceiling is generous (4096) so wide aspect

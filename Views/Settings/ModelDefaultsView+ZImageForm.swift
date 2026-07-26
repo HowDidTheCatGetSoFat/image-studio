@@ -18,6 +18,8 @@ extension ModelDefaultsView {
                     guidancePicker(model: model, current: d.guidance)
                 }
                 quantizePicker(model: model, current: d.quantize)
+                lowRamToggle(model: model, current: d.lowRam)
+                vaeTileSizePicker(model: model, current: d.vaeTileSize)
             }
 
             Section {

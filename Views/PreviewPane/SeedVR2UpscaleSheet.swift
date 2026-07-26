@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Reads the true pixel dimensions (not point size) of the image at `path`.
-private func seedVR2PixelSize(ofImageAt path: String) -> CGSize? {
+/// Reads the true pixel dimensions (not point size) of the image at `path`. A pure
+/// header read with no shared state, so it is callable off the main actor: the sheet
+/// measures the source on a detached task rather than blocking the interface.
+private nonisolated func seedVR2PixelSize(ofImageAt path: String) -> CGSize? {
     guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
           let w = props[kCGImagePropertyPixelWidth] as? Int,
@@ -31,9 +33,15 @@ struct SeedVR2UpscaleSheet: View {
     let onCancel: () -> Void
 
     @State private var scale: Int
+    /// 0 = use the scale factor above; otherwise a shortest-edge pixel target.
+    @State private var shortEdge: Int = 0
     @State private var softness: Double
     @State private var is7B: Bool
     @State private var quantize: Int
+    /// Memory levers. SeedVR2 has no per-model Settings form — its defaults are the
+    /// AppSettings scalars this sheet writes back — so they belong here.
+    @State private var lowRam: Bool
+    @State private var vaeTileSize: Int
     /// -1 = random seed each run; otherwise a fixed integer seed (matches the
     /// generation param forms' seed convention).
     @State private var seed: Int = -1
@@ -58,9 +66,11 @@ struct SeedVR2UpscaleSheet: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 scaleRow
+                shortEdgeRow
                 softnessRow
                 modelRow
                 quantizeRow
+                memoryRow
                 seedRow
             }
             .padding(20)
@@ -102,6 +112,26 @@ struct SeedVR2UpscaleSheet: View {
         }
     }
 
+    /// An absolute shortest-edge target, which the scale picker cannot express. It is
+    /// the only way to ask for a fixed output size, or for anything below 2x when the
+    /// source is already large.
+    private var shortEdgeRow: some View {
+        HStack {
+            Text("Or target size").font(.subheadline).fontWeight(.medium)
+            Spacer()
+            Picker("", selection: $shortEdge) {
+                Text("Use factor").tag(0)
+                Text("1080 px").tag(1080)
+                Text("1440 px").tag(1440)
+                Text("2160 px").tag(2160)
+                Text("4320 px").tag(4320)
+            }
+            .pickerStyle(.menu).labelsHidden().frame(width: 130)
+        }
+        .accessibilityLabel("Shortest-edge target")
+        .accessibilityHint("Overrides the scale factor with a fixed shortest edge")
+    }
+
     private var softnessRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -139,6 +169,36 @@ struct SeedVR2UpscaleSheet: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         }
+    }
+
+    /// Low RAM and tiled decode. A 7B 4x run decodes a latent for an 8K-ish frame with
+    /// the transformer still resident, and that decode is the peak — so these are the
+    /// only in-app remedy when it will not fit.
+    private var memoryRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $lowRam) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Low RAM").font(.subheadline).fontWeight(.medium)
+                    Text("Frees the transformer and text encoder around the run, at a speed cost.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("Tiled decode").font(.subheadline).fontWeight(.medium)
+                Spacer()
+                Picker("", selection: $vaeTileSize) {
+                    // mflux requires >= 128 and a multiple of 16.
+                    Text("Auto").tag(0)
+                    Text("512 px").tag(512)
+                    Text("384 px").tag(384)
+                    Text("256 px").tag(256)
+                }
+                .pickerStyle(.menu).labelsHidden().frame(width: 130)
+            }
+            Text("An explicit tile size also overrides the tiling Low RAM sets on its own.")
+                .font(.caption).foregroundStyle(.tertiary)
+        }
+        .accessibilityElement(children: .contain)
     }
 
     private var seedRow: some View {
@@ -189,14 +249,27 @@ struct SeedVR2UpscaleSheet: View {
         return (sources.first?.path as NSString?)?.lastPathComponent ?? ""
     }
 
+    /// What SeedVR2 will actually produce for a source of this size. A shortest-edge
+    /// target overrides the scale factor, so the projection has to follow whichever mode
+    /// is active. Both the preview label and the job's recorded dimensions come from
+    /// here, so they cannot disagree with each other or with the result.
+    private func projectedSize(for size: CGSize) -> (width: Int, height: Int) {
+        let sourceW = Int(size.width)
+        let sourceH = Int(size.height)
+        guard shortEdge > 0, sourceW > 0, sourceH > 0 else {
+            return (sourceW * scale, sourceH * scale)
+        }
+        let factor = Double(shortEdge) / Double(min(sourceW, sourceH))
+        return (Int((Double(sourceW) * factor).rounded()), Int((Double(sourceH) * factor).rounded()))
+    }
+
     private var resultDimsLabel: String {
         // Per-image dimensions vary across a batch, so only preview them for a
         // single source; a batch just notes how many images will be upscaled.
         if isBatch { return "\(sources.count) images" }
         guard let size = sourceSize else { return "" }
-        let w = Int(size.width) * scale
-        let h = Int(size.height) * scale
-        return "\(Int(size.width))×\(Int(size.height)) → \(w)×\(h)"
+        let projected = projectedSize(for: size)
+        return "\(Int(size.width))×\(Int(size.height)) → \(projected.width)×\(projected.height)"
     }
 
     init(
@@ -213,6 +286,8 @@ struct SeedVR2UpscaleSheet: View {
         _softness = State(initialValue: settings.seedVR2Softness)
         _is7B = State(initialValue: settings.seedVR2Use7B)
         _quantize = State(initialValue: settings.seedVR2Quantize)
+        _lowRam = State(initialValue: settings.seedVR2LowRam)
+        _vaeTileSize = State(initialValue: settings.seedVR2VaeTileSize)
     }
 
     private func loadSourceSize() {
@@ -230,19 +305,25 @@ struct SeedVR2UpscaleSheet: View {
         settings.seedVR2Softness = softness
         settings.seedVR2Use7B = is7B
         settings.seedVR2Quantize = quantize
+        settings.seedVR2LowRam = lowRam
+        settings.seedVR2VaeTileSize = vaeTileSize
 
         // One job per source, all sharing the chosen settings. A fixed seed applies
         // to every image; seed -1 lets the runner pick a fresh random seed per job.
         let jobs = sources.map { source -> SeedVR2Job in
             let size = seedVR2PixelSize(ofImageAt: source.path)
-            let outW = size.map { Int($0.width) * scale } ?? 0
-            let outH = size.map { Int($0.height) * scale } ?? 0
+            let projected = size.map { projectedSize(for: $0) }
+            let outW = projected?.width ?? 0
+            let outH = projected?.height ?? 0
             return SeedVR2Job(
                 sourcePath: source.path,
                 scale: scale,
+                shortEdge: shortEdge == 0 ? nil : shortEdge,
                 softness: softness,
                 is7B: is7B,
                 quantize: quantize,
+                lowRam: lowRam,
+                vaeTileSize: vaeTileSize == 0 ? nil : vaeTileSize,
                 seed: seed,
                 board: source.board,
                 width: outW,

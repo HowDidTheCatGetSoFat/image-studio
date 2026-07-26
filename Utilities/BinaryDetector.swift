@@ -47,6 +47,69 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-ideogram4")
     }
 
+    /// Returns the full path to mflux-generate-mage-flow given a binary directory.
+    /// Genuinely fork-only: absent from published mflux 0.18.0 and from its main branch.
+    static func mfluxGenerateMageFlow(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-mage-flow") }
+        let path = "\(dir)/mflux-generate-mage-flow"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-mage-flow")
+    }
+
+    /// Returns the full path to mflux-generate-mage-flow-edit (multi-reference edit).
+    /// Present only in mflux-cv today.
+    static func mfluxGenerateMageFlowEdit(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-mage-flow-edit") }
+        let path = "\(dir)/mflux-generate-mage-flow-edit"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-mage-flow-edit")
+    }
+
+    /// Returns the full path to mflux-generate-qwen (txt2img). Shipped by published
+    /// mflux since 0.18.0, so it is not a fork-only entry point.
+    static func mfluxGenerateQwen(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-qwen") }
+        let path = "\(dir)/mflux-generate-qwen"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-qwen")
+    }
+
+    /// Returns the full path to mflux-generate-qwen-edit (multi-image edit).
+    static func mfluxGenerateQwenEdit(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-qwen-edit") }
+        let path = "\(dir)/mflux-generate-qwen-edit"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-qwen-edit")
+    }
+
+    /// Returns the full path to mflux-generate-fibo (JSON-native txt2img). Shipped by
+    /// published mflux since 0.18.0.
+    static func mfluxGenerateFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-fibo") }
+        let path = "\(dir)/mflux-generate-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-fibo")
+    }
+
+    /// Returns the full path to mflux-inspire-fibo (image → FIBO JSON via the
+    /// FIBO-VLM). Shipped by published mflux since 0.18.0.
+    static func mfluxInspireFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-inspire-fibo") }
+        let path = "\(dir)/mflux-inspire-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-inspire-fibo")
+    }
+
+    /// Returns the full path to mflux-refine-fibo (JSON + instructions → refined
+    /// FIBO JSON via the FIBO-VLM). Shipped by published mflux since 0.18.0.
+    static func mfluxRefineFibo(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-refine-fibo") }
+        let path = "\(dir)/mflux-refine-fibo"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-refine-fibo")
+    }
+
+    /// Returns the full path to mflux-generate-fibo-edit (Bria FIBO Edit, image
+    /// editing with an optional RMBG matte). Shipped by published mflux since 0.18.0.
+    static func mfluxGenerateFiboEdit(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-fibo-edit") }
+        let path = "\(dir)/mflux-generate-fibo-edit"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-fibo-edit")
+    }
+
     /// Returns the full path to mflux-generate-krea2 given a binary directory.
     static func mfluxGenerateKrea2(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-krea2") }
@@ -66,6 +129,22 @@ nonisolated enum BinaryDetector {
         if dir.isEmpty { return detect("mflux-generate-z-image") }
         let path = "\(dir)/mflux-generate-z-image"
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-z-image")
+    }
+
+    /// Returns the full path to mflux-generate-z-image-controlnet (Union ControlNet).
+    /// Present only in mflux-cv today; absent on upstream mflux (like Mage Flow).
+    static func mfluxGenerateZImageControlnet(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-z-image-controlnet") }
+        let path = "\(dir)/mflux-generate-z-image-controlnet"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-z-image-controlnet")
+    }
+
+    /// Returns the full path to mflux-generate-krea2-controlnet (depth ControlNet).
+    /// Present only in mflux-cv today; absent on upstream mflux.
+    static func mfluxGenerateKrea2Controlnet(in dir: String) -> String {
+        if dir.isEmpty { return detect("mflux-generate-krea2-controlnet") }
+        let path = "\(dir)/mflux-generate-krea2-controlnet"
+        return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-krea2-controlnet")
     }
 
     /// Returns the full path to mflux-upscale-seedvr2 given a binary directory.

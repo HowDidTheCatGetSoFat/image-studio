@@ -69,8 +69,12 @@ final class JobStore {
                 loras: batchJob.loras,
                 quantize: batchJob.quantize,
                 lowRam: batchJob.lowRam,
+                vaeTileSize: batchJob.vaeTileSize,
                 imagePath: batchJob.imagePath,
                 imageStrength: batchJob.imageStrength,
+                isEditMode: batchJob.isEditMode,
+                matchSourceDimensions: batchJob.matchSourceDimensions,
+                editImagePaths: batchJob.editImagePaths,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

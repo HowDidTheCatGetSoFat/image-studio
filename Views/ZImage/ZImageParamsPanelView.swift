@@ -18,11 +18,18 @@ struct ZImageParamsPanelView: View {
     @StateObject private var clipboardMonitor =
         ClipboardImageMonitor(imageExtensions: ["png", "jpg", "jpeg", "webp"])
 
+    /// True once the control stack holds something the run will actually use, which
+    /// routes the job to the Union ControlNet pipeline.
+    private var usesControlNet: Bool {
+        params.controls.contains { $0.isValid }
+    }
+
     /// Learned-time estimate for the current Z-Image configuration.
     private var estimate: TimingStore.Estimate? {
         timing.estimate(
             model: params.variant.rawValue,
-            quantize: params.quantize, lowRam: false,
+            quantize: params.quantize,
+            lowRam: settings.resolvedDefaults(for: params.variant).lowRam,
             steps: params.steps,
             megapixels: Double(params.width * params.height) / 1_000_000
         )
@@ -76,6 +83,25 @@ struct ZImageParamsPanelView: View {
         .onAppear { clipboardMonitor.start() }
         .onDisappear { clipboardMonitor.stop() }
 
+        if settings.hasZImageControlnet || !params.controls.isEmpty {
+            Divider()
+            SectionContainerView(
+                title: "ControlNet",
+                info: "Guide the composition with control images (canny, depth, MLSD, HED, pose). "
+                    + "mflux extracts each map from the raw image, so drop the original — no "
+                    + "preprocessing needed. Stack up to 4. ControlNet runs guidance-free and "
+                    + "replaces the img2img reference above."
+            ) {
+                ControlStackPanel(
+                    controls: $params.controls,
+                    globalStrength: $params.controlnetStrength,
+                    supportedTypes: [.canny, .depth, .mlsd, .hed, .pose],
+                    maxControls: 4,
+                    globalStrengthLabel: "ControlNet strength"
+                )
+            }
+        }
+
         Divider()
 
         SectionContainerView(
@@ -105,6 +131,40 @@ struct ZImageParamsPanelView: View {
 
         SectionContainerView(title: nil, info: nil) {
             stepsAndSeedRow
+        }
+
+        Divider()
+
+        SectionContainerView(
+            title: "Sigma schedule",
+            info: "Where the denoising steps sit on the noise curve. On a 9-step distilled "
+                + "model this is one of the largest levers there is: Karras concentrates steps "
+                + "at the end for finer detail, cosine spreads them toward both extremes, "
+                + "exponential spaces them logarithmically."
+        ) {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("", selection: Binding(
+                    get: { params.sigmaSchedule ?? "default" },
+                    set: { params.sigmaSchedule = $0 == "default" ? nil : $0 }
+                )) {
+                    Text("Default").tag("default")
+                    Text("Karras").tag("karras")
+                    Text("Cosine").tag("cosine")
+                    Text("Exponential").tag("exponential")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Sigma schedule")
+                // The Union ControlNet pipeline takes a scheduler and never receives a
+                // sigma schedule, so the control would be a promise nothing keeps.
+                .disabled(usesControlNet)
+
+                if usesControlNet {
+                    Text("Not used with ControlNet.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
 
         if !params.isTurbo {
@@ -235,32 +295,12 @@ struct ZImageParamsPanelView: View {
             }
 
             if params.imagePath.isEmpty {
-                HStack(spacing: 6) {
-                    Button { browseImage() } label: {
-                        HStack {
-                            Image(systemName: "photo.badge.plus")
-                            Text("Choose Image…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .accessibilityLabel("Choose reference image")
-                    .accessibilityHint("Opens a file picker to select an image for img2img generation")
-
-                    if clipboardMonitor.hasImage {
-                        Button { pasteImage() } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel("Paste image from clipboard")
-                        .help("Paste image from clipboard")
-                    }
-                }
+                ImageDropZone(
+                    isTargeted: isImageDropTargeted,
+                    onBrowse: browseImage,
+                    canPaste: clipboardMonitor.hasImage,
+                    onPaste: pasteImage
+                )
             } else {
                 HStack(spacing: 8) {
                     if let img = NSImage(contentsOfFile: params.imagePath) {
@@ -295,26 +335,8 @@ struct ZImageParamsPanelView: View {
                 }
             }
         }
-        .dropDestination(for: String.self, action: { paths, _ in
-            guard let path = paths.first else { return false }
-            let ext = (path as NSString).pathExtension.lowercased()
-            guard Self.imageExtensions.contains(ext) else { return false }
-            params.imagePath = path
-            params.adoptResolvedPromptForImg2Img(at: path)
-            return true
-        }, isTargeted: { isImageDropTargeted = $0 })
-        .onDrop(of: [.fileURL], isTargeted: $isImageDropTargeted) { providers in
-            providers.first?.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                guard let data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                let ext = url.pathExtension.lowercased()
-                guard Self.imageExtensions.contains(ext) else { return }
-                DispatchQueue.main.async {
-                    self.params.imagePath = url.path
-                    self.params.adoptResolvedPromptForImg2Img(at: url.path)
-                }
-            }
-            return true
+        .imageDropTarget(extensions: Self.imageExtensions, isTargeted: $isImageDropTargeted) { paths in
+            if let path = paths.first { params.imagePath = path }
         }
         .dropHighlight(isImageDropTargeted)
     }

@@ -19,12 +19,18 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     static let outputPrefix = "krea2"
     static let encodingLabel = "Generating"
 
-    static func binaryName(job _: Krea2Job) -> String {
-        "mflux-generate-krea2"
+    /// The Krea 2 uncensor strength from Settings, where 1.0 means off. Read straight
+    /// from UserDefaults: it is an @AppStorage value and the runner has no view.
+    private static func uncensorSetting() -> Double {
+        UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
     }
 
-    static func binaryPath(job _: Krea2Job, settings: AppSettings) -> String {
-        settings.mfluxKrea2BinaryPath()
+    static func binaryName(job: Krea2Job) -> String {
+        job.hasControls ? "mflux-generate-krea2-controlnet" : "mflux-generate-krea2"
+    }
+
+    static func binaryPath(job: Krea2Job, settings: AppSettings) -> String {
+        job.hasControls ? settings.mfluxKrea2ControlnetBinaryPath() : settings.mfluxKrea2BinaryPath()
     }
 
     /// Q8/Q4: one-time mflux-save quantization pass into the cache dir.
@@ -68,6 +74,13 @@ enum Krea2RunnerSpec: JobRunnerSpec {
     /// Driver eligibility + request. Every Krea 2 job qualifies (no edit or
     /// low-RAM modes); model resolution mirrors buildArgs.
     static func driverRequest(job: Krea2Job, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // Uncensor rescales weights at construction, so it cannot ride a resident model
+        // and forces the CLI path. The depth ControlNet no longer does: the driver
+        // builds Krea2Depth when the request carries controls, and iterating a control
+        // is exactly where reloading a 27 GB model every run hurt most.
+        guard uncensorSetting() == 1.0 else { return nil }
+        // The checkpoint is required by that model and has no default.
+        guard !job.hasControls || settings.krea2DepthControlnetResolved else { return nil }
         var model = FluxModelVariant.krea2.mfluxModelID
         var quantizeArg: Int?
         if job.quantize > 0 {
@@ -92,7 +105,7 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         return DriverGenerateRequest(
             id: job.id.uuidString,
             family: "krea2",
-            fingerprint: "krea2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)",
+            fingerprint: "krea2|\(model)|q\(quantizeArg ?? 0)|\(loraKey)|\(job.hasControls ? "depth" : "t2i")",
             model: model,
             quantize: quantizeArg,
             loraPaths: loras.map(\.path),
@@ -112,6 +125,17 @@ enum Krea2RunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
+            controls: job.hasControls
+                ? job.controls.filter(\.isValid).map {
+                    DriverControl(type: $0.type.rawValue, imagePath: $0.hintImagePath, strength: $0.strength)
+                }
+                : nil,
+            controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
+            // Same rule as the CLI path: only a deliberate pick is sent, since mflux
+            // resolves nil and "linear" alike to er_sde.
+            scheduler: job.scheduler == "euler" ? "euler" : nil,
+            controlnetPath: job.hasControls ? settings.krea2DepthControlnetPath : nil,
+            depthIsPrecomputed: job.hasControls ? job.depthIsPrecomputed : nil,
             modelVariantRaw: FluxModelVariant.krea2.rawValue,
             modelLabel: FluxModelVariant.krea2.displayName
         )
@@ -136,6 +160,14 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         args += ["--width", "\(job.width)", "--height", "\(job.height)"]
         args += ["--steps", "\(job.steps)"]
         args += ["--guidance", String(format: "%.2f", job.guidance)]
+        // Krea 2 content-filter bypass: scales the text-fusion projector's refusal layers
+        // (fork feature --krea2-uncensor). 1.0 = off; ~6.0 neutralises the refusal.
+        // Guarded like every other fork-only flag: published mflux is getting Krea 2
+        // without this, and an unknown flag kills the whole run at argparse.
+        let uncensor = uncensorSetting()
+        if uncensor != 1.0, settings.acceptsFlag("--krea2-uncensor") {
+            args += ["--krea2-uncensor", String(format: "%.2f", uncensor)]
+        }
         args += ["--output", ctx.outputFile]
 
         if job.seeds.isEmpty {
@@ -149,8 +181,27 @@ enum Krea2RunnerSpec: JobRunnerSpec {
             args += ["--quantize", "\(job.quantize)"]
         }
 
-        // img2img: an init image seeds the latents; empty path = pure text-to-image.
-        if !job.imagePath.isEmpty {
+        // mflux resolves nil/"linear" to er_sde, so only a deliberate pick is sent.
+        if job.scheduler == "euler" {
+            args += ["--scheduler", "euler"]
+        }
+
+        // Depth ControlNet and img2img both claim --image-path and are mutually
+        // exclusive (add_depth_arguments registers NO --image-strength). A valid
+        // depth control adds the required checkpoint + global strength; otherwise fall
+        // back to the plain img2img path.
+        //
+        // The hint reaches ONE of two flags, and only the user knows which is right:
+        // --image-path has mflux estimate depth from a photo with Depth Pro, while
+        // --depth-image-path takes a map that already IS depth and uses it verbatim.
+        // Feeding a ready-made map to the estimator would have it read the map as a
+        // picture, which is why this is a choice rather than something to infer.
+        if let depth = job.controls.first(where: { $0.isValid }) {
+            args += ["--controlnet-path", settings.krea2DepthControlnetPath]
+            let usePrecomputed = job.depthIsPrecomputed && settings.acceptsFlag("--depth-image-path")
+            args += [usePrecomputed ? "--depth-image-path" : "--image-path", depth.hintImagePath]
+            args += ["--controlnet-strength", String(format: "%.2f", job.controlnetStrength)]
+        } else if !job.imagePath.isEmpty {
             args += [
                 "--image-path", job.imagePath,
                 "--image-strength", String(format: "%.2f", job.imageStrength),

@@ -91,8 +91,17 @@ extension ModelDefaultsView {
                     + " steps, then switches to faster cond-only generation for the rest."
                     + " Guidance mostly shapes the early steps, so e.g. 60% is typically"
                     + " indistinguishable from full while skipping ~40% of the unconditional"
-                    + " forward passes. Off = full CFG on every step."
+                    + " forward passes. Off = full CFG on every step.\n\n"
+                    + "Applies only while the model is kept warm: mflux reaches this setting"
+                    + " through the persistent driver, and its command-line tool has no"
+                    + " equivalent option, so a run with Low RAM on (or with Keep model warm"
+                    + " off) generates with full CFG."
             )
+            if settings.ideogram4CfgEnd != nil {
+                Text("Ignored on runs that bypass the warm driver — Low RAM, or Keep model warm off.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
