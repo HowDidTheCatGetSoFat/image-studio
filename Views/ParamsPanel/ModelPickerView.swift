@@ -28,6 +28,13 @@ struct ModelPickerView: View {
         return repo.isEmpty ? nil : repo
     }
 
+    /// Appends what a model needs when the selected backend cannot run it. The row
+    /// stays selectable so the requirement is discoverable instead of the model
+    /// silently vanishing from the list.
+    private func menuTitle(_ title: String, _ variant: FluxModelVariant) -> String {
+        settings.supports(variant) ? title : "\(title)  (needs mflux-cv)"
+    }
+
     private var infoDescription: String {
         if let repo = ideogramOverride {
             return "Model source is overridden in Settings → Models → Ideogram (\(repo))."
@@ -66,33 +73,33 @@ struct ModelPickerView: View {
                     // enclosing control back into a popup.
                     Picker("Flux.2", selection: $model) {
                         ForEach(FluxModelVariant.builtIn, id: \.self) { v in
-                            Text(v.displayName).tag(v)
+                            Text(menuTitle(v.displayName, v)).tag(v)
                         }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
 
                     Picker("Other models", selection: $model) {
-                        Text("Ideogram 4").tag(FluxModelVariant.ideogram4)
-                        Text("Krea 2 Turbo").tag(FluxModelVariant.krea2)
-                        Text("Z-Image Turbo").tag(FluxModelVariant.zimageTurbo)
-                        Text("Z-Image").tag(FluxModelVariant.zimage)
-                        Text("Mage Flow Turbo").tag(FluxModelVariant.mageFlowTurbo)
-                        Text("Mage Flow").tag(FluxModelVariant.mageFlow)
-                        Text("Mage Flow Base").tag(FluxModelVariant.mageFlowBase)
-                        Text("Qwen-Image").tag(FluxModelVariant.qwenImage)
-                        Text("Qwen-Image Edit").tag(FluxModelVariant.qwenImageEdit)
-                        Text("FIBO").tag(FluxModelVariant.fibo)
-                        Text("FIBO Lite").tag(FluxModelVariant.fiboLite)
+                        Text(menuTitle("Ideogram 4", .ideogram4)).tag(FluxModelVariant.ideogram4)
+                        Text(menuTitle("Krea 2 Turbo", .krea2)).tag(FluxModelVariant.krea2)
+                        Text(menuTitle("Z-Image Turbo", .zimageTurbo)).tag(FluxModelVariant.zimageTurbo)
+                        Text(menuTitle("Z-Image", .zimage)).tag(FluxModelVariant.zimage)
+                        Text(menuTitle("Mage Flow Turbo", .mageFlowTurbo)).tag(FluxModelVariant.mageFlowTurbo)
+                        Text(menuTitle("Mage Flow", .mageFlow)).tag(FluxModelVariant.mageFlow)
+                        Text(menuTitle("Mage Flow Base", .mageFlowBase)).tag(FluxModelVariant.mageFlowBase)
+                        Text(menuTitle("Qwen-Image", .qwenImage)).tag(FluxModelVariant.qwenImage)
+                        Text(menuTitle("Qwen-Image Edit", .qwenImageEdit)).tag(FluxModelVariant.qwenImageEdit)
+                        Text(menuTitle("FIBO", .fibo)).tag(FluxModelVariant.fibo)
+                        Text(menuTitle("FIBO Lite", .fiboLite)).tag(FluxModelVariant.fiboLite)
                         // FIBO Edit (the general editor) is intentionally not offered —
                         // see FluxModelVariant.fiboEdit for why.
-                        Text("FIBO Edit RMBG").tag(FluxModelVariant.fiboEditRMBG)
+                        Text(menuTitle("FIBO Edit RMBG", .fiboEditRMBG)).tag(FluxModelVariant.fiboEditRMBG)
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
 
                     Picker("Custom", selection: $model) {
-                        Text("Custom…").tag(FluxModelVariant.custom)
+                        Text(menuTitle("Custom…", .custom)).tag(FluxModelVariant.custom)
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()

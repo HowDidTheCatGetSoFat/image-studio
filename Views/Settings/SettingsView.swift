@@ -232,24 +232,73 @@ struct SettingsView: View {
 
     // MARK: - Advanced
 
+    /// What the selected install can run, so the difference between published mflux
+    /// and the mflux-cv fork is visible here instead of surfacing as a "binary not
+    /// found" once a job is already queued.
+    @ViewBuilder
+    private func backendCapabilities(_ s: AppSettings) -> some View {
+        if let backend = s.backend {
+            let families: [(String, FluxModelVariant)] = [
+                ("FLUX.2", .flux2Klein9B), ("Ideogram 4", .ideogram4), ("Krea 2", .krea2),
+                ("Z-Image", .zimageTurbo), ("Mage Flow", .mageFlowTurbo),
+                ("Qwen", .qwenImage), ("Qwen Edit", .qwenImageEdit), ("FIBO", .fibo),
+                ("FIBO Edit", .fiboEditRMBG),
+            ]
+            // Reported per CLI, never inferred from the distribution name: an install
+            // can ship some of the extra families and not others (an older fork build,
+            // or a patched upstream one), so "it is the fork" says nothing reliable
+            // about what is actually runnable.
+            let missing = families.filter { !s.supports($0.1) }.map(\.0)
+            HStack(spacing: 6) {
+                Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(missing.isEmpty ? .green : .orange)
+                Text(missing.isEmpty
+                    ? "Every family this app supports is available."
+                    : "Unavailable here: \(missing.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !missing.isEmpty {
+                Text("Those need CLIs this install does not ship — the mflux-cv fork provides them. "
+                    + "They stay listed in the model menu, marked with what they need.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                Text("No mflux install found in this directory.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+
     private var advancedTab: some View {
         @Bindable var s = settings
         return Form {
-            Section("mflux Binary") {
+            Section("mflux Backend") {
+                let found = s.availableBackends
+                if !found.isEmpty {
+                    Picker("Install", selection: $s.mfluxBinaryDir) {
+                        ForEach(found) { backend in
+                            Text(backend.displayName).tag(backend.binaryDir)
+                        }
+                        // Keeps a hand-picked directory selectable even when it is not
+                        // one of the discovered ones.
+                        if !found.contains(where: { $0.binaryDir == s.mfluxBinaryDir }) {
+                            Text(s.mfluxBinaryDir.isEmpty ? "Not set" : s.mfluxBinaryDir)
+                                .tag(s.mfluxBinaryDir)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
                 HStack {
                     TextField("Binary directory", text: $s.mfluxBinaryDir)
                         .textFieldStyle(.roundedBorder)
                     Button("Browse…") { browseBinaryDir() }
                 }
-                HStack {
-                    let path = BinaryDetector.mfluxGenerateFlux2(in: s.mfluxBinaryDir)
-                    let exists = !path.isEmpty && FileManager.default.fileExists(atPath: path)
-                    Image(systemName: exists ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(exists ? .green : .red)
-                    Text(path.isEmpty ? "Not found" : path)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                }
+                backendCapabilities(s)
             }
 
             if s.hasKrea2Controlnet {

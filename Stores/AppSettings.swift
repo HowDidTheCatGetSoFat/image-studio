@@ -178,7 +178,37 @@ class AppSettings {
 
     /// Global
     var mfluxBinaryDir: String {
-        didSet { save() }
+        didSet {
+            backendCache = nil // the install changed; re-probe on next read
+            save()
+        }
+    }
+
+    /// Probed lazily and held until the directory changes: the probe lists a
+    /// directory and reads a file, which is far too much to redo on every redraw.
+    private var backendCache: MfluxBackend??
+
+    /// What the currently selected mflux install can do, or nil when the directory
+    /// holds no usable install.
+    var backend: MfluxBackend? {
+        if let backendCache { return backendCache }
+        let probed = MfluxBackend.probe(dir: mfluxBinaryDir)
+        backendCache = .some(probed)
+        return probed
+    }
+
+    /// Every mflux install found on this machine, for the backend picker.
+    var availableBackends: [MfluxBackend] {
+        MfluxBackend.discover(configured: mfluxBinaryDir)
+    }
+
+    /// True when the selected backend ships the CLI this model generates through.
+    /// Models are still listed when unsupported, labelled with what they need, so
+    /// the app's capabilities stay discoverable rather than silently disappearing.
+    func supports(_ variant: FluxModelVariant) -> Bool {
+        guard let cli = MfluxBackend.generateCLI(for: variant) else { return true }
+        guard let backend else { return false }
+        return backend.has(cli)
     }
 
     var outputDir: String {
