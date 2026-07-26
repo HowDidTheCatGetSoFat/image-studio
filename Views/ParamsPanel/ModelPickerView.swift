@@ -51,33 +51,51 @@ struct ModelPickerView: View {
         // below them on a second row.
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                // A `Menu` (vs `Picker(.menu)`) renders as a pull-down: the menu
-                // always anchors below the button and lists every item from the
-                // top, regardless of which is selected. A popup Picker instead
-                // aligns the selected row to the button, which pushed the Flux
-                // variants off-screen when Ideogram (near the list bottom) was
-                // selected. Checkmarks below preserve the selection indicator.
+                // A `Menu` (vs `Picker(.menu)`) renders as a pull-down: it anchors
+                // below the button and lists every item from the top. A popup Picker
+                // as the control instead aligns the selected row to the button, which
+                // pushed the Flux variants off-screen when a model near the list
+                // bottom was selected.
                 Menu {
-                    ForEach(FluxModelVariant.builtIn, id: \.self) { v in
-                        modelMenuButton(v.displayName, value: v)
+                    // Inside it, inline Pickers rather than Buttons that conditionally
+                    // carry a checkmark image: AppKit reserves the icon column per
+                    // SECTION, so a hand-rolled checkmark indents only the group
+                    // holding the selection, and that indent jumps between groups as
+                    // the model changes. An inline Picker draws the native selection
+                    // mark and keeps every row on the same margin, without turning the
+                    // enclosing control back into a popup.
+                    Picker("Flux.2", selection: $model) {
+                        ForEach(FluxModelVariant.builtIn, id: \.self) { v in
+                            Text(v.displayName).tag(v)
+                        }
                     }
-                    Divider()
-                    modelMenuButton("Ideogram 4", value: .ideogram4)
-                    modelMenuButton("Krea 2 Turbo", value: .krea2)
-                    modelMenuButton("Z-Image Turbo", value: .zimageTurbo)
-                    modelMenuButton("Z-Image", value: .zimage)
-                    modelMenuButton("Mage Flow Turbo", value: .mageFlowTurbo)
-                    modelMenuButton("Mage Flow", value: .mageFlow)
-                    modelMenuButton("Mage Flow Base", value: .mageFlowBase)
-                    modelMenuButton("Qwen-Image", value: .qwenImage)
-                    modelMenuButton("Qwen-Image Edit", value: .qwenImageEdit)
-                    modelMenuButton("FIBO", value: .fibo)
-                    modelMenuButton("FIBO Lite", value: .fiboLite)
-                    // FIBO Edit (the general editor) is intentionally not offered —
-                    // see FluxModelVariant.fiboEdit for why.
-                    modelMenuButton("FIBO Edit RMBG", value: .fiboEditRMBG)
-                    Divider()
-                    modelMenuButton("Custom…", value: .custom)
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+
+                    Picker("Other models", selection: $model) {
+                        Text("Ideogram 4").tag(FluxModelVariant.ideogram4)
+                        Text("Krea 2 Turbo").tag(FluxModelVariant.krea2)
+                        Text("Z-Image Turbo").tag(FluxModelVariant.zimageTurbo)
+                        Text("Z-Image").tag(FluxModelVariant.zimage)
+                        Text("Mage Flow Turbo").tag(FluxModelVariant.mageFlowTurbo)
+                        Text("Mage Flow").tag(FluxModelVariant.mageFlow)
+                        Text("Mage Flow Base").tag(FluxModelVariant.mageFlowBase)
+                        Text("Qwen-Image").tag(FluxModelVariant.qwenImage)
+                        Text("Qwen-Image Edit").tag(FluxModelVariant.qwenImageEdit)
+                        Text("FIBO").tag(FluxModelVariant.fibo)
+                        Text("FIBO Lite").tag(FluxModelVariant.fiboLite)
+                        // FIBO Edit (the general editor) is intentionally not offered —
+                        // see FluxModelVariant.fiboEdit for why.
+                        Text("FIBO Edit RMBG").tag(FluxModelVariant.fiboEditRMBG)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+
+                    Picker("Custom", selection: $model) {
+                        Text("Custom…").tag(FluxModelVariant.custom)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 } label: {
                     Text(modelMenuLabel)
                 }
@@ -97,9 +115,15 @@ struct ModelPickerView: View {
                     // Pull-down Menu to match the Model selector above (a popup
                     // Picker would align the selected row to the button instead).
                     Menu {
-                        precisionMenuButton(model.baseWeightLabel, value: 0)
-                        precisionMenuButton("Q8", value: 8)
-                        precisionMenuButton("Q4", value: 4)
+                        // Inline Picker for the same reason as the model menu above:
+                        // a hand-rolled checkmark image indents the section it lives in.
+                        Picker("Precision", selection: $quantize) {
+                            Text(model.baseWeightLabel).tag(0)
+                            Text("Q8").tag(8)
+                            Text("Q4").tag(4)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     } label: {
                         Text(precisionMenuLabel)
                     }
@@ -244,30 +268,8 @@ struct ModelPickerView: View {
     }
 
     /// A menu row that selects `value` and shows a checkmark when active.
-    private func modelMenuButton(_ title: String, value: FluxModelVariant) -> some View {
-        Button {
-            model = value
-        } label: {
-            if model == value {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
-    }
 
     /// A precision menu row that selects `value` and shows a checkmark when active.
-    private func precisionMenuButton(_ title: String, value: Int) -> some View {
-        Button {
-            quantize = value
-        } label: {
-            if quantize == value {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
-    }
 
     // MARK: - Estimate pills (inline, beside the selector)
 
