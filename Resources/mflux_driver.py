@@ -482,6 +482,16 @@ def _generate_once(req):
         mx.set_cache_limit(int(req["cache_limit_gb"] * 1e9))
 
     warm = _load_model(req)
+    # VAE tiling is decode-time state hanging off the model, and the model outlives the
+    # job, so it is set on every run and cleared when unset — otherwise a tiled job
+    # would leave its configuration behind for the next, untiled one.
+    _tile = req.get("vae_tile_size")
+    if _tile:
+        from mflux.models.common.vae.tiling_config import TilingConfig
+
+        warm.model.tiling_config = TilingConfig(vae_decode_tile_size=int(_tile))
+    elif hasattr(warm.model, "tiling_config"):
+        warm.model.tiling_config = None
     model = warm.model
 
     model.callbacks = CallbackRegistry()

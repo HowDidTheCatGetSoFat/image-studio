@@ -63,8 +63,8 @@ enum QwenRunnerSpec: JobRunnerSpec {
         job.modelVariant.rawValue // "qwen-image" or "qwen-image-edit"
     }
 
-    static func timingLowRam(job _: QwenJob) -> Bool {
-        false
+    static func timingLowRam(job: QwenJob) -> Bool {
+        job.lowRam
     }
 
     static func writeMetadata(job: QwenJob, seed: Int, startedAt: Date?, generatedAt: Date, path: String) {
@@ -91,6 +91,10 @@ enum QwenRunnerSpec: JobRunnerSpec {
     /// shape, so it falls back to the CLI (like FLUX edit).
     static func driverRequest(job: QwenJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
         guard !job.isEditVariant else { return nil }
+        // Low RAM frees the transformer and text encoder around the denoise loop, which
+        // is the opposite of holding a model resident, so it takes the CLI path — the
+        // same gate FLUX and Ideogram 4 already apply.
+        guard !job.lowRam else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let loras = job.loras.filter { $0.enabled && $0.isValid && $0.modelFamily == .qwen }
         let loraKey = loras.map { "\($0.path)@\(String(format: "%.2f", $0.strength))" }.joined(separator: ",")
@@ -122,6 +126,7 @@ enum QwenRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue,
             cacheLimitGb: settings.mlxCacheLimitGB,
+            vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
@@ -172,6 +177,13 @@ enum QwenRunnerSpec: JobRunnerSpec {
             args += ["--lora-scales"] + enabledLoras.map { String(format: "%.2f", $0.strength) }
         }
 
+        if job.lowRam { args.append("--low-ram") }
+        // Only sent when this install declares it: --vae-tile-size is absent from
+        // published mflux, and argparse rejects the whole run rather than ignoring an
+        // unknown option.
+        if let tile = job.vaeTileSize, settings.acceptsFlag("--vae-tile-size") {
+            args += ["--vae-tile-size", "\(tile)"]
+        }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }

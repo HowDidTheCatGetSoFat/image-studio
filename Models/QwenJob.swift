@@ -29,6 +29,14 @@ final class QwenJob: Identifiable {
     var guidance: Double
     var quantize: Int
     var loras: [LoraEntry]
+    /// Low-RAM mode (`--low-ram`): caps the MLX buffer cache and frees the text encoder
+    /// and transformer around the denoise loop, trading speed for peak memory.
+    var lowRam: Bool
+    /// Tiled VAE decode size in px (`--vae-tile-size`, which implies `--vae-tiling`);
+    /// nil decodes the whole frame. At the large canvases the picker allows, the decode
+    /// rather than the denoise loop is the memory spike. Tiles are cross-faded, so this
+    /// moves the pixels, which is why the sidecar records it.
+    var vaeTileSize: Int?
     /// Optional init image for txt2img img2img (`.qwenImage` only). Empty = pure text-to-image.
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
@@ -87,6 +95,8 @@ final class QwenJob: Identifiable {
         guidance: Double = 3.5,
         quantize: Int = 8,
         loras: [LoraEntry] = [],
+        lowRam: Bool = false,
+        vaeTileSize: Int? = nil,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         editImagePaths: [String] = [],
@@ -105,6 +115,8 @@ final class QwenJob: Identifiable {
         self.guidance = guidance
         self.quantize = quantize
         self.loras = loras
+        self.lowRam = lowRam
+        self.vaeTileSize = vaeTileSize
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.editImagePaths = editImagePaths
@@ -120,7 +132,7 @@ final class QwenJob: Identifiable {
 extension QwenJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, loras
+        case width, height, seed, seeds, steps, guidance, quantize, loras, lowRam, vaeTileSize
         case imagePath, imageStrength, editImagePaths, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
@@ -141,6 +153,8 @@ extension QwenJob: Codable {
             guidance: (try? c.decode(Double.self, forKey: .guidance)) ?? 3.5,
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
             loras: (try? c.decode([LoraEntry].self, forKey: .loras)) ?? [],
+            lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
+            vaeTileSize: try? c.decode(Int.self, forKey: .vaeTileSize),
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             editImagePaths: (try? c.decode([String].self, forKey: .editImagePaths)) ?? [],
@@ -172,6 +186,8 @@ extension QwenJob: Codable {
         try c.encode(guidance, forKey: .guidance)
         try c.encode(quantize, forKey: .quantize)
         try c.encode(loras, forKey: .loras)
+        try c.encode(lowRam, forKey: .lowRam)
+        try c.encodeIfPresent(vaeTileSize, forKey: .vaeTileSize)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(editImagePaths, forKey: .editImagePaths)

@@ -60,6 +60,12 @@ final class QwenParamsPanelState {
     var imageStrength: Double = 0.75
     var editImagePaths: [String] = []
     var board: String = ""
+    /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
+    /// ``applyMemoryDefaults(settings:)``. Deliberately absent from ``snapshot()``:
+    /// these describe the machine, not the picture, so a remembered form must never
+    /// shadow what Settings currently says.
+    var lowRam: Bool = false
+    var vaeTileSize: Int?
 
     /// True for the multi-image reference-edit checkpoint.
     var isEditVariant: Bool {
@@ -119,6 +125,15 @@ final class QwenParamsPanelState {
     }
 
     /// Captures the current form for cross-launch persistence (seed excluded).
+    /// Re-reads the memory settings for the picked variant. Called just before a job is
+    /// built so a Settings edit lands on this run rather than only after a relaunch,
+    /// which is the same contract Ideogram 4 uses.
+    func applyMemoryDefaults(settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: variant)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
+    }
+
     func snapshot() -> QwenFormState {
         var s = QwenFormState()
         s.variant = variant
@@ -185,6 +200,8 @@ final class QwenParamsPanelState {
             guidance: guidance,
             quantize: quantize,
             loras: loras,
+            lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
             // Only carry the input the picked variant actually uses, so a stale
             // value from the other variant never reaches the job or its sidecar.
             imagePath: isEditVariant ? "" : imagePath,

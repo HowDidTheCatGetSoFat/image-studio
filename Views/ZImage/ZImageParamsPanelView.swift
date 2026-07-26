@@ -22,7 +22,8 @@ struct ZImageParamsPanelView: View {
     private var estimate: TimingStore.Estimate? {
         timing.estimate(
             model: params.variant.rawValue,
-            quantize: params.quantize, lowRam: false,
+            quantize: params.quantize,
+            lowRam: settings.resolvedDefaults(for: params.variant).lowRam,
             steps: params.steps,
             megapixels: Double(params.width * params.height) / 1_000_000
         )

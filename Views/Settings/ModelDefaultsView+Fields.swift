@@ -138,6 +138,35 @@ extension ModelDefaultsView {
         .accessibilityHint("Streams transformer blocks from disk to reduce peak memory")
     }
 
+    /// Tiled VAE decode, next to Low RAM because it is the same kind of knob and a
+    /// cheaper one: at the largest canvases the whole-frame decode is the memory spike,
+    /// not the denoise loop. Off is the default, so no reset button — off and unset are
+    /// the same state.
+    func vaeTileSizePicker(model: FluxModelVariant, current: Int?) -> some View {
+        let bound = Binding<Int>(
+            get: { current ?? 0 },
+            set: { newValue in
+                var d = settings.defaults(for: model)
+                d.vaeTileSize = newValue == 0 ? nil : newValue
+                settings.updateDefaults(d, for: model)
+            }
+        )
+        return LabeledContent("Tiled VAE decode") {
+            Picker("", selection: bound) {
+                Text("Off").tag(0)
+                // mflux requires >= 128 and a multiple of 16.
+                Text("512 px").tag(512)
+                Text("384 px").tag(384)
+                Text("256 px").tag(256)
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(width: 160)
+        }
+        .accessibilityLabel("Tiled VAE decode for \(model.displayName)")
+        .accessibilityHint("Decodes the image in tiles to cut peak memory; smaller tiles save more")
+    }
+
     func negativePromptField(model: FluxModelVariant, current: String?) -> some View {
         let bound = Binding<String>(
             get: { current ?? "" },

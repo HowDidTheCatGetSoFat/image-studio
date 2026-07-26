@@ -13,6 +13,8 @@ extension ModelDefaultsView {
                 stepsPicker(model: model, current: d.steps)
                 guidancePicker(model: model, current: d.guidance)
                 quantizePicker(model: model, current: d.quantize)
+                lowRamToggle(model: model, current: d.lowRam)
+                vaeTileSizePicker(model: model, current: d.vaeTileSize)
             }
 
             Section {

@@ -9,6 +9,7 @@ struct ModelDefaults: Codable, Equatable {
         let guidance: Double
         let quantize: Int
         let lowRam: Bool
+        let vaeTileSize: Int?
         let negativePrompt: String
         let width: Int
         let height: Int
@@ -19,6 +20,10 @@ struct ModelDefaults: Codable, Equatable {
     var guidance: Double?
     var quantize: Int?
     var lowRam: Bool?
+    /// Tiled VAE decode size in px (`--vae-tile-size`, which implies `--vae-tiling`).
+    /// nil = decode the whole frame. Only families whose runner forwards it act on it;
+    /// mflux requires >= 128 and a multiple of 16.
+    var vaeTileSize: Int?
     var negativePrompt: String?
     var width: Int?
     var height: Int?
@@ -33,6 +38,7 @@ extension ModelDefaults {
             guidance: model.isDistilled ? 1.0 : (guidance ?? model.defaultGuidance),
             quantize: quantize ?? model.recommendedQuantize,
             lowRam: lowRam ?? false,
+            vaeTileSize: vaeTileSize,
             negativePrompt: model.supportsNegativePrompt ? (negativePrompt ?? "") : "",
             width: width ?? 1024,
             height: height ?? 1024,

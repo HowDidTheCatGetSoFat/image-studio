@@ -57,6 +57,8 @@ final class QwenJobStore {
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
                 loras: batchJob.loras,
+                lowRam: batchJob.lowRam,
+                vaeTileSize: batchJob.vaeTileSize,
                 imagePath: batchJob.imagePath,
                 imageStrength: batchJob.imageStrength,
                 editImagePaths: batchJob.editImagePaths,

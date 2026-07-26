@@ -1600,6 +1600,9 @@ struct ContentView: View {
         settings.lastModel = qwenParams.variant // remember variant across sessions
         settings.lastQwen = qwenParams.snapshot() // remember the form across launches
         settings.recordPromptUse(qwenParams.prompt)
+        // Low RAM and tiled decode live in Settings -> Models; read them now so an
+        // edit applies to this run rather than only after a relaunch.
+        qwenParams.applyMemoryDefaults(settings: settings)
         let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(qwenParams.prompt), 10)
         let jobs: [QwenJob]
@@ -1667,6 +1670,9 @@ struct ContentView: View {
         settings.lastModel = zimageParams.variant // remember variant across sessions
         settings.lastZImage = zimageParams.snapshot() // remember the form across launches
         settings.recordPromptUse(zimageParams.prompt)
+        // Low RAM and tiled decode live in Settings -> Models; read them now so an
+        // edit applies to this run rather than only after a relaunch.
+        zimageParams.applyMemoryDefaults(settings: settings)
         let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(zimageParams.prompt), 10)
         let jobs: [ZImageJob]

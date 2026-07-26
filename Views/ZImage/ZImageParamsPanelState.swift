@@ -64,6 +64,12 @@ final class ZImageParamsPanelState {
     var controls: [ControlEntry] = []
     var controlnetStrength: Double = 0.4
     var board: String = ""
+    /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
+    /// ``applyMemoryDefaults(settings:)``. Deliberately absent from ``snapshot()``:
+    /// these describe the machine, not the picture, so a remembered form must never
+    /// shadow what Settings currently says.
+    var lowRam: Bool = false
+    var vaeTileSize: Int?
 
     /// True for the distilled, guidance-free Turbo variant.
     var isTurbo: Bool {
@@ -121,6 +127,15 @@ final class ZImageParamsPanelState {
     }
 
     /// Captures the current form for cross-launch persistence (seed excluded).
+    /// Re-reads the memory settings for the picked variant. Called just before a job is
+    /// built so a Settings edit lands on this run rather than only after a relaunch,
+    /// which is the same contract Ideogram 4 uses.
+    func applyMemoryDefaults(settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: variant)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
+    }
+
     func snapshot() -> ZImageFormState {
         var s = ZImageFormState()
         s.variant = variant
@@ -190,6 +205,8 @@ final class ZImageParamsPanelState {
             guidance: guidance,
             quantize: quantize,
             loras: loras,
+            lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
             imagePath: imagePath,
             imageStrength: imageStrength,
             controls: controls,

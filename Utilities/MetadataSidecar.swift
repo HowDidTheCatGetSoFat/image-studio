@@ -145,6 +145,8 @@ nonisolated struct ZImageMetadata: Codable {
             width: job.width,
             height: job.height,
             quantize: job.quantize,
+            lowRam: job.lowRam,
+            vaeTileSize: job.vaeTileSize,
             loras: job.loras.isEmpty ? nil : job.loras,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
@@ -168,6 +170,13 @@ nonisolated struct ZImageMetadata: Codable {
     var width: Int
     var height: Int
     var quantize: Int
+    /// The memory settings in force for the run. Optional so sidecars written before
+    /// they existed still decode. `lowRam` does not move the pixels; `vaeTileSize`
+    /// does, since tiles are cross-faded on decode. Neither is replayed on remix —
+    /// they describe the machine and are re-read from Settings for the new run — so a
+    /// remix under a different tile setting is not pixel-identical.
+    var lowRam: Bool?
+    var vaeTileSize: Int?
     var loras: [LoraEntry]?
     var imagePath: String?
     var imageStrength: Double?
@@ -245,6 +254,8 @@ nonisolated struct QwenMetadata: Codable {
             width: job.width,
             height: job.height,
             quantize: job.quantize,
+            lowRam: job.lowRam,
+            vaeTileSize: job.vaeTileSize,
             loras: job.loras.isEmpty ? nil : job.loras,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
@@ -267,6 +278,13 @@ nonisolated struct QwenMetadata: Codable {
     var width: Int
     var height: Int
     var quantize: Int
+    /// The memory settings in force for the run. Optional so sidecars written before
+    /// they existed still decode. `lowRam` does not move the pixels; `vaeTileSize`
+    /// does, since tiles are cross-faded on decode. Neither is replayed on remix —
+    /// they describe the machine and are re-read from Settings for the new run — so a
+    /// remix under a different tile setting is not pixel-identical.
+    var lowRam: Bool?
+    var vaeTileSize: Int?
     var loras: [LoraEntry]?
     var imagePath: String?
     var imageStrength: Double?

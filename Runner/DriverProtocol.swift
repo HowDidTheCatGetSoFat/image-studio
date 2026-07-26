@@ -63,6 +63,10 @@ struct DriverGenerateRequest: Codable {
     var stepwiseDir: String
     var tePolicy: String
     var cacheLimitGb: Double
+    /// Tiled VAE decode size in px; nil decodes the whole frame. Sent only by the
+    /// families whose warm path honours it, and applied per request so it can never
+    /// stick to the resident model.
+    var vaeTileSize: Int?
     /// App-only: `FluxModelVariant.rawValue`, compared on model-picker
     /// switches to trigger proactive eviction.
     var modelVariantRaw: String

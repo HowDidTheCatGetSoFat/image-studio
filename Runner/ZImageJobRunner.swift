@@ -69,8 +69,8 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         job.modelVariant.rawValue // "z-image-turbo" or "z-image"
     }
 
-    static func timingLowRam(job _: ZImageJob) -> Bool {
-        false
+    static func timingLowRam(job: ZImageJob) -> Bool {
+        job.lowRam
     }
 
     static func writeMetadata(job: ZImageJob, seed: Int, startedAt: Date?, generatedAt: Date, path: String) {
@@ -103,6 +103,9 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         // ControlNet has no path in the warm shared driver (it only builds plain
         // t2i ZImage). Fall back to the CLI whenever a control is engaged.
         guard !job.hasControls else { return nil }
+        // Low RAM frees the transformer and text encoder around the denoise loop, the
+        // opposite of holding a model resident, so it takes the CLI path too.
+        guard !job.lowRam else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let loras = job.loras.filter { $0.enabled && $0.isValid && $0.modelFamily == .zimage }
         let loraKey = loras.map { "\($0.path)@\(String(format: "%.2f", $0.strength))" }.joined(separator: ",")
@@ -134,6 +137,7 @@ enum ZImageRunnerSpec: JobRunnerSpec {
             stepwiseDir: ctx.stepwiseDir.path,
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
+            vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
@@ -177,6 +181,13 @@ enum ZImageRunnerSpec: JobRunnerSpec {
             args += ["--lora-scales"] + enabledLoras.map { String(format: "%.2f", $0.strength) }
         }
 
+        if job.lowRam { args.append("--low-ram") }
+        // Only sent when this install declares it: --vae-tile-size is absent from
+        // published mflux, and argparse rejects the whole run rather than ignoring an
+        // unknown option.
+        if let tile = job.vaeTileSize, settings.acceptsFlag("--vae-tile-size") {
+            args += ["--vae-tile-size", "\(tile)"]
+        }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }
@@ -235,6 +246,13 @@ enum ZImageRunnerSpec: JobRunnerSpec {
             args += ["--lora-scales"] + enabledLoras.map { String(format: "%.2f", $0.strength) }
         }
 
+        if job.lowRam { args.append("--low-ram") }
+        // Only sent when this install declares it: --vae-tile-size is absent from
+        // published mflux, and argparse rejects the whole run rather than ignoring an
+        // unknown option.
+        if let tile = job.vaeTileSize, settings.acceptsFlag("--vae-tile-size") {
+            args += ["--vae-tile-size", "\(tile)"]
+        }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }
