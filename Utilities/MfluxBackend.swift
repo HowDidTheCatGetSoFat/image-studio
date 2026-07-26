@@ -56,12 +56,15 @@ nonisolated struct MfluxBackend: Identifiable, Hashable {
     /// `configured` is probed too so a hand-picked directory always appears.
     static func discover(configured: String) -> [MfluxBackend] {
         let home = NSHomeDirectory()
-        let candidates = [
-            configured,
-            "\(home)/.local/bin",
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-        ]
+        let candidates = [configured]
+            // App-provisioned installs first: each distribution lives in its own venv
+            // here, so both can be present at once and switching is just a pick.
+            + MfluxInstaller.Distribution.allCases.map { MfluxInstaller.binaryDir(for: $0) }
+            + [
+                "\(home)/.local/bin",
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+            ]
         var seen = Set<String>()
         var found: [MfluxBackend] = []
         for dir in candidates {

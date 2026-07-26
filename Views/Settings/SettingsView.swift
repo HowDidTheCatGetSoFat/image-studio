@@ -178,9 +178,17 @@ struct SettingsView: View {
             Spacer()
             switch mfluxSetupPhase {
             case .idle:
-                Button("Install Automatically") { Task { await installMflux() } }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                Menu {
+                    ForEach(MfluxInstaller.Distribution.allCases) { dist in
+                        Button(dist.displayName) { Task { await installMflux(dist) } }
+                    }
+                } label: {
+                    Text("Install Automatically")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .fixedSize()
 
             case .installing:
                 HStack(spacing: 6) {
@@ -191,7 +199,7 @@ struct SettingsView: View {
             case let .failed(msg):
                 HStack(spacing: 8) {
                     Text(msg).font(.caption).foregroundStyle(.red).lineLimit(2)
-                    Button("Retry") { Task { await installMflux() } }
+                    Button("Retry") { Task { await installMflux(.fork) } }
                         .buttonStyle(.bordered).controlSize(.small)
                 }
             }
@@ -299,6 +307,29 @@ struct SettingsView: View {
                     Button("Browse…") { browseBinaryDir() }
                 }
                 backendCapabilities(s)
+                // Provisioning either distribution into its own app-owned venv means
+                // both can sit installed at once and switching is just a pick above.
+                ForEach(MfluxInstaller.Distribution.allCases) { dist in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(dist.displayName).font(.caption)
+                            Text(dist.summary).font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                        if MfluxInstaller.isInstalled(dist) {
+                            let dir = MfluxInstaller.binaryDir(for: dist)
+                            if s.mfluxBinaryDir == dir {
+                                Text("in use").font(.caption2).foregroundStyle(.secondary)
+                            } else {
+                                Button("Use") { s.mfluxBinaryDir = dir }
+                                    .controlSize(.small)
+                            }
+                        } else {
+                            Button("Install") { Task { await installMflux(dist) } }
+                                .controlSize(.small)
+                        }
+                    }
+                }
             }
 
             if s.hasKrea2Controlnet {
@@ -460,10 +491,10 @@ struct SettingsView: View {
     // MARK: - Helpers
 
     @MainActor
-    private func installMflux() async {
+    private func installMflux(_ distribution: MfluxInstaller.Distribution) async {
         mfluxSetupPhase = .installing
         do {
-            settings.mfluxBinaryDir = try await MfluxInstaller.install()
+            settings.mfluxBinaryDir = try await MfluxInstaller.install(distribution)
             mfluxSetupPhase = .idle
         } catch {
             mfluxSetupPhase = .failed(error.localizedDescription)
