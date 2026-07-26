@@ -196,9 +196,10 @@ enum Ideogram4RunnerSpec: JobRunnerSpec {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }
         if job.strictValidation { args.append("--strict-caption-validation") }
-        if let cfgEnd = settings.ideogram4CfgEnd, cfgEnd < 1.0 {
-            args += ["--cfg-end", String(format: "%.2f", cfgEnd)]
-        }
+        // No --cfg-end here: mflux-generate-ideogram4 has no such flag, so sending it
+        // made argparse reject the whole run. CFG truncation reaches the model only
+        // through the warm driver, which takes it as a keyword argument — see
+        // ``driverRequest`` above and the note on the Settings control.
 
         args += ["--stepwise-image-output-dir", ctx.stepwiseDir.path]
 

@@ -255,8 +255,11 @@ enum FluxModelVariant: String, CaseIterable, Codable, Hashable {
     }
 
     var supportsNegativePrompt: Bool {
-        self == .custom || self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
-            || self == .fibo
+        // Not `.custom`: a custom repo is driven through the FLUX.2 CLIs, and those
+        // reject the flag outright ("--negative-prompt is not supported for FLUX.2"),
+        // so offering the field only produced a hard argparse failure on every run.
+        self == .zimage || self == .mageFlow || self == .mageFlowBase || isQwen
+            || self == .fibo || isFiboEdit
     }
 
     /// Soft cap (in estimated tokens) for the prompt field, or `nil` to hide the
