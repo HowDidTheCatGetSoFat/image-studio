@@ -24,7 +24,7 @@ settings:
     # Replace XXXXXXXXXX with your Apple Developer Team ID (10-char string from
     # developer.apple.com → Membership). Only needed to build a signed release.
     Release:
-      DEVELOPMENT_TEAM: XXXXXXXXXX
+      DEVELOPMENT_TEAM: V7MBYBHJX6
 
 targets:
   MLXBits Image Studio:
