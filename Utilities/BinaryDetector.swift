@@ -48,7 +48,7 @@ nonisolated enum BinaryDetector {
     }
 
     /// Returns the full path to mflux-generate-mage-flow given a binary directory.
-    /// Present only in mflux-cv today; absent on upstream mflux (like Ideogram 4).
+    /// Genuinely fork-only: absent from published mflux 0.18.0 and from its main branch.
     static func mfluxGenerateMageFlow(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-mage-flow") }
         let path = "\(dir)/mflux-generate-mage-flow"
@@ -63,8 +63,8 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-mage-flow-edit")
     }
 
-    /// Returns the full path to mflux-generate-qwen (txt2img). Present only in
-    /// mflux-cv today; absent on upstream mflux (like Mage Flow / Ideogram).
+    /// Returns the full path to mflux-generate-qwen (txt2img). Shipped by published
+    /// mflux since 0.18.0, so it is not a fork-only entry point.
     static func mfluxGenerateQwen(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-qwen") }
         let path = "\(dir)/mflux-generate-qwen"
@@ -78,8 +78,8 @@ nonisolated enum BinaryDetector {
         return FileManager.default.fileExists(atPath: path) ? path : detect("mflux-generate-qwen-edit")
     }
 
-    /// Returns the full path to mflux-generate-fibo (JSON-native txt2img). Present
-    /// only in mflux-cv today; absent on upstream mflux (like Mage Flow / Qwen).
+    /// Returns the full path to mflux-generate-fibo (JSON-native txt2img). Shipped by
+    /// published mflux since 0.18.0.
     static func mfluxGenerateFibo(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-fibo") }
         let path = "\(dir)/mflux-generate-fibo"
@@ -87,7 +87,7 @@ nonisolated enum BinaryDetector {
     }
 
     /// Returns the full path to mflux-inspire-fibo (image → FIBO JSON via the
-    /// FIBO-VLM). Present only in mflux-cv today; absent on upstream mflux.
+    /// FIBO-VLM). Shipped by published mflux since 0.18.0.
     static func mfluxInspireFibo(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-inspire-fibo") }
         let path = "\(dir)/mflux-inspire-fibo"
@@ -95,7 +95,7 @@ nonisolated enum BinaryDetector {
     }
 
     /// Returns the full path to mflux-refine-fibo (JSON + instructions → refined
-    /// FIBO JSON via the FIBO-VLM). Present only in mflux-cv today.
+    /// FIBO JSON via the FIBO-VLM). Shipped by published mflux since 0.18.0.
     static func mfluxRefineFibo(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-refine-fibo") }
         let path = "\(dir)/mflux-refine-fibo"
@@ -103,7 +103,7 @@ nonisolated enum BinaryDetector {
     }
 
     /// Returns the full path to mflux-generate-fibo-edit (Bria FIBO Edit, image
-    /// editing with an optional RMBG matte). Present only in mflux-cv today.
+    /// editing with an optional RMBG matte). Shipped by published mflux since 0.18.0.
     static func mfluxGenerateFiboEdit(in dir: String) -> String {
         if dir.isEmpty { return detect("mflux-generate-fibo-edit") }
         let path = "\(dir)/mflux-generate-fibo-edit"

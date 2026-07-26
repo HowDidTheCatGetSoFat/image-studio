@@ -394,6 +394,42 @@ def _load_model(req):
     return _warm
 
 
+# Arguments only our mflux fork's generate_image accepts. Published mflux raises on an
+# unexpected keyword rather than ignoring it, so these are passed only when asked for,
+# and dropped with a visible note if the installed backend has no parameter for them.
+FORK_ONLY_KWARGS = ("cfg_end", "sigma_schedule")
+
+
+def _optional(req, key):
+    """The kwarg as a dict when the request carries a value, otherwise nothing."""
+    value = req.get(key)
+    return {key: value} if value is not None else {}
+
+
+def _drop_unsupported(model, kwargs):
+    """Removes fork-only arguments this backend's model has no parameter for. Says so on
+    stderr, which the app shows in the job log: the option was requested and did not
+    happen, and finding that out from the picture would be worse."""
+    import inspect
+
+    present = [k for k in FORK_ONLY_KWARGS if k in kwargs]
+    if not present:
+        return kwargs
+    try:
+        accepted = inspect.signature(model.generate_image).parameters
+    except (TypeError, ValueError):
+        return kwargs
+    for key in present:
+        if key not in accepted:
+            del kwargs[key]
+            print(
+                f"[driver] this mflux install has no '{key}' argument, so that setting "
+                f"was not applied to this run.",
+                file=sys.stderr,
+            )
+    return kwargs
+
+
 def _generate_kwargs(req, seed, prompt):
     """Per-family generate_image kwargs, mirroring each family's CLI call."""
     family = req.get("family", "flux2")
@@ -498,8 +534,10 @@ def _generate_kwargs(req, seed, prompt):
             "negative_prompt": req.get("negative_prompt"),
             "image_path": req.get("image_path"),
             "image_strength": req.get("image_strength"),
-            # "linear" is what the CLI's parser resolves to with no schedule flag.
-            "sigma_schedule": req.get("sigma_schedule") or "linear",
+            # Only when the user picked one. Published mflux has no sigma_schedule
+            # parameter at all, and passing it there raises rather than being ignored,
+            # so an unasked-for "linear" would break every warm run on that backend.
+            **_optional(req, "sigma_schedule"),
         }
     if family == "qwen":
         if req.get("edit_image_paths"):
@@ -593,7 +631,9 @@ def _generate_kwargs(req, seed, prompt):
         "width": req["width"],
         "preset": req.get("preset"),
         "strict_caption_validation": bool(req.get("strict_caption_validation")),
-        "cfg_end": req.get("cfg_end"),
+        # Fork-only, and absent from published mflux's signature, so it goes in only
+        # when the Settings slider is actually set.
+        **_optional(req, "cfg_end"),
     }
 
 
@@ -777,7 +817,7 @@ def _generate_once(req):
                 if _is_fibo_edit(req)
                 else _fibo_json_prompt(warm, req, prompt)
             )
-        image = model.generate_image(**_generate_kwargs(req, out["seed"], prompt))
+        image = model.generate_image(**_drop_unsupported(model, _generate_kwargs(req, out["seed"], prompt)))
         _save_generated(req, image, out)
         emit({"event": "image", "seed": out["seed"], "path": out["path"]})
 

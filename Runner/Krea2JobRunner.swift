@@ -162,8 +162,12 @@ enum Krea2RunnerSpec: JobRunnerSpec {
         args += ["--guidance", String(format: "%.2f", job.guidance)]
         // Krea 2 content-filter bypass: scales the text-fusion projector's refusal layers
         // (fork feature --krea2-uncensor). 1.0 = off; ~6.0 neutralises the refusal.
+        // Guarded like every other fork-only flag: published mflux is getting Krea 2
+        // without this, and an unknown flag kills the whole run at argparse.
         let uncensor = UserDefaults.standard.object(forKey: "krea2Uncensor") as? Double ?? 1.0
-        if uncensor != 1.0 { args += ["--krea2-uncensor", String(format: "%.2f", uncensor)] }
+        if uncensor != 1.0, settings.acceptsFlag("--krea2-uncensor") {
+            args += ["--krea2-uncensor", String(format: "%.2f", uncensor)]
+        }
         args += ["--output", ctx.outputFile]
 
         if job.seeds.isEmpty {

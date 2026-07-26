@@ -82,6 +82,15 @@ enum ZImageRunnerSpec: JobRunnerSpec {
     }
 
     /// Resolves the `--model` argument (repo ID, pre-quantized repo, or local
+    /// The picked sigma schedule, or nil when there is none, when ControlNet is driving
+    /// (that pipeline never receives one), or when this install has no such option. The
+    /// schedules are named by their own flags upstream, so the flag probe answers for
+    /// the warm path too.
+    private static func sigmaScheduleArg(for job: ZImageJob, settings: AppSettings) -> String? {
+        guard !job.hasControls, let schedule = job.sigmaSchedule else { return nil }
+        return settings.acceptsFlag("--\(schedule)") ? schedule : nil
+    }
+
     /// mflux-saved dir), mirroring `buildArgs`, plus the in-memory quantize
     /// fallback. Returns `(model, quantizeArg)`.
     private static func resolveModel(job: ZImageJob, settings: AppSettings) -> (model: String, quantize: Int?) {
@@ -146,8 +155,10 @@ enum ZImageRunnerSpec: JobRunnerSpec {
                 : nil,
             controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
             // Union ControlNet takes a scheduler instead, and mflux never forwards a
-            // sigma schedule into it, so it is sent only on the plain path.
-            sigmaSchedule: job.hasControls ? nil : job.sigmaSchedule,
+            // sigma schedule into it, so it is sent only on the plain path. Gated by the
+            // same capability probe as the CLI path: published mflux has no such
+            // parameter, and passing it there raises instead of being ignored.
+            sigmaSchedule: sigmaScheduleArg(for: job, settings: settings),
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )
