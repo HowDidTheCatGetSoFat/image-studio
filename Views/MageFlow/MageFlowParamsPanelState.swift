@@ -48,6 +48,11 @@ final class MageFlowParamsPanelState {
     var batchSeeds: [Int] = []
     var quantize: Int = 8
     var board: String = ""
+    /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
+    /// ``applyMemoryDefaults(settings:)`` — `applyDefaults` runs once at launch and
+    /// `adoptVariant` early-returns when the variant is unchanged, so without that a
+    /// Settings edit would not reach the running session.
+    var lowRam: Bool = false
 
     /// True for the distilled Turbo variant (guidance 1.0, no CFG, no negative prompt).
     var isTurbo: Bool {
@@ -95,6 +100,11 @@ final class MageFlowParamsPanelState {
     }
 
     /// Captures the current form for cross-launch persistence (seed excluded).
+    /// Re-reads the memory settings for the picked variant, just before a job is built.
+    func applyMemoryDefaults(settings: AppSettings) {
+        lowRam = settings.resolvedDefaults(for: variant).lowRam
+    }
+
     func snapshot() -> MageFlowFormState {
         var s = MageFlowFormState()
         s.variant = variant
@@ -143,6 +153,7 @@ final class MageFlowParamsPanelState {
             steps: steps,
             guidance: guidance,
             quantize: quantize,
+            lowRam: lowRam,
             board: board
         )
         if count > 1 {

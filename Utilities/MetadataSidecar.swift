@@ -207,6 +207,7 @@ nonisolated struct MageFlowMetadata: Codable {
             width: job.width,
             height: job.height,
             quantize: job.quantize,
+            lowRam: job.lowRam,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             board: job.board.isEmpty ? nil : job.board,
@@ -227,6 +228,8 @@ nonisolated struct MageFlowMetadata: Codable {
     var width: Int
     var height: Int
     var quantize: Int
+    /// Low RAM in force for the run; optional so older sidecars decode.
+    var lowRam: Bool?
     var imagePath: String?
     var imageStrength: Double?
     var board: String?
@@ -316,6 +319,8 @@ nonisolated struct FiboMetadata: Codable {
             width: job.width,
             height: job.height,
             quantize: job.quantize,
+            lowRam: job.lowRam,
+            vaeTileSize: job.vaeTileSize,
             imagePath: job.imagePath.isEmpty ? nil : job.imagePath,
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             maskPath: (job.modelVariant.isFiboEdit && !job.maskPath.isEmpty) ? job.maskPath : nil,
@@ -338,6 +343,11 @@ nonisolated struct FiboMetadata: Codable {
     var width: Int
     var height: Int
     var quantize: Int
+    /// Memory settings in force. Optional so older sidecars decode. Note mflux
+    /// tiles the decode by default whenever Low RAM is on, so a nil tile size does
+    /// not mean the frame was decoded whole. Remix re-reads both from Settings.
+    var lowRam: Bool?
+    var vaeTileSize: Int?
     var imagePath: String?
     var imageStrength: Double?
     /// FIBO Edit: the localized-edit mask, if one was used.

@@ -1632,6 +1632,7 @@ struct ContentView: View {
         guard fiboParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = fiboParams.variant // remember variant across sessions
         settings.lastFibo = fiboParams.snapshot() // remember the form across launches
+        fiboParams.applyMemoryDefaults(settings: settings)
         // The edit panel writes the instruction into `prompt` and never shows the
         // Structured/Raw picker, so `useStructured` can still be true there — reading it
         // would file an unrelated (or empty) scene description into prompt history while
@@ -1702,6 +1703,7 @@ struct ContentView: View {
         guard mageFlowParams.isReadyToGenerate(settings: settings) else { return }
         settings.lastModel = mageFlowParams.variant
         settings.lastMageFlow = mageFlowParams.snapshot()
+        mageFlowParams.applyMemoryDefaults(settings: settings)
         settings.recordPromptUse(mageFlowParams.prompt)
         let wasIdle = !isAnyStoreRunning
         let variants = min(WildcardExpander.variantCount(mageFlowParams.prompt), 10)

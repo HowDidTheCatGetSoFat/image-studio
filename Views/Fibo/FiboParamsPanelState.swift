@@ -68,6 +68,12 @@ final class FiboParamsPanelState {
     var maskPath: String = ""
     var emitMatte: Bool = false
     var board: String = ""
+    /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
+    /// ``applyMemoryDefaults(settings:)`` — `applyDefaults` runs once at launch and
+    /// `adoptVariant` early-returns when the variant is unchanged, so without that a
+    /// Settings edit would not reach the running session.
+    var lowRam: Bool = false
+    var vaeTileSize: Int?
 
     /// True for the distilled, guidance-free FIBO Lite variant.
     var isLite: Bool {
@@ -166,6 +172,13 @@ final class FiboParamsPanelState {
     }
 
     /// Captures the current form for cross-launch persistence (seed excluded).
+    /// Re-reads the memory settings for the picked variant, just before a job is built.
+    func applyMemoryDefaults(settings: AppSettings) {
+        let d = settings.resolvedDefaults(for: variant)
+        lowRam = d.lowRam
+        vaeTileSize = d.vaeTileSize
+    }
+
     func snapshot() -> FiboFormState {
         var s = FiboFormState()
         s.variant = variant
@@ -240,6 +253,8 @@ final class FiboParamsPanelState {
             steps: steps,
             guidance: guidance,
             quantize: quantize,
+            lowRam: lowRam,
+            vaeTileSize: vaeTileSize,
             imagePath: imagePath,
             imageStrength: imageStrength,
             maskPath: isEdit ? maskPath : "",

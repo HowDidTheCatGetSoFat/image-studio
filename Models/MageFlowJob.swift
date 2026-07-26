@@ -29,6 +29,11 @@ final class MageFlowJob: Identifiable {
     var steps: Int
     var guidance: Double
     var quantize: Int
+    /// Low-RAM mode (`--low-ram`): caps the MLX buffer cache and frees the text encoder
+    /// and transformer around the denoise loop, trading speed for peak memory. Mage Flow
+    /// is ~17.5 GB in bf16 on top of a Qwen3-VL encoder. Tiled decode is deliberately
+    /// absent: this family's decode ignores a tiling config, so the flag would be inert.
+    var lowRam: Bool
     /// Optional init image for img2img. Empty string = pure text-to-image.
     var imagePath: String
     /// How strongly the init image influences the output (0.05–0.95). Only used when `imagePath` is set.
@@ -84,6 +89,7 @@ final class MageFlowJob: Identifiable {
         steps: Int = 4,
         guidance: Double = 1.0,
         quantize: Int = 8,
+        lowRam: Bool = false,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         board: String = "Default",
@@ -100,6 +106,7 @@ final class MageFlowJob: Identifiable {
         self.steps = steps
         self.guidance = guidance
         self.quantize = quantize
+        self.lowRam = lowRam
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.board = board
@@ -114,7 +121,7 @@ final class MageFlowJob: Identifiable {
 extension MageFlowJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, imagePath, imageStrength, board
+        case width, height, seed, seeds, steps, guidance, quantize, lowRam, imagePath, imageStrength, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -133,6 +140,7 @@ extension MageFlowJob: Codable {
             steps: (try? c.decode(Int.self, forKey: .steps)) ?? 4,
             guidance: (try? c.decode(Double.self, forKey: .guidance)) ?? 1.0,
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
+            lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
@@ -162,6 +170,7 @@ extension MageFlowJob: Codable {
         try c.encode(steps, forKey: .steps)
         try c.encode(guidance, forKey: .guidance)
         try c.encode(quantize, forKey: .quantize)
+        try c.encode(lowRam, forKey: .lowRam)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(board, forKey: .board)

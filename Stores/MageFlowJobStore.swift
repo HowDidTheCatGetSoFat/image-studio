@@ -56,6 +56,7 @@ final class MageFlowJobStore {
                 steps: batchJob.steps,
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
+                lowRam: batchJob.lowRam,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

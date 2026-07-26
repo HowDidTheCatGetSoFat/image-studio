@@ -56,6 +56,8 @@ final class FiboJobStore {
                 steps: batchJob.steps,
                 guidance: batchJob.guidance,
                 quantize: batchJob.quantize,
+                lowRam: batchJob.lowRam,
+                vaeTileSize: batchJob.vaeTileSize,
                 imagePath: batchJob.imagePath,
                 imageStrength: batchJob.imageStrength,
                 board: batchJob.board,

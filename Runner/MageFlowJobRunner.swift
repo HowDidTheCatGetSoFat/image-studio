@@ -60,8 +60,8 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
         job.modelVariant.rawValue // "mage-flow-turbo" / "mage-flow" / "mage-flow-base"
     }
 
-    static func timingLowRam(job _: MageFlowJob) -> Bool {
-        false
+    static func timingLowRam(job: MageFlowJob) -> Bool {
+        job.lowRam
     }
 
     static func writeMetadata(job: MageFlowJob, seed: Int, startedAt: Date?, generatedAt: Date, path: String) {
@@ -84,6 +84,9 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
     }
 
     static func driverRequest(job: MageFlowJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
+        // Low RAM frees the transformer and text encoder around the denoise loop,
+        // the opposite of holding a model resident, so it takes the CLI path.
+        guard !job.lowRam else { return nil }
         let (model, quantizeArg) = resolveModel(job: job, settings: settings)
         let outputs: [DriverOutput] = job.seeds.isEmpty
             ? [DriverOutput(seed: ctx.seed, path: ctx.outputFile)]
@@ -143,6 +146,7 @@ enum MageFlowRunnerSpec: JobRunnerSpec {
             args += ["--quantize", "\(quantizeArg)"]
         }
 
+        if job.lowRam { args.append("--low-ram") }
         if settings.mlxCacheLimitGB > 0 {
             args += ["--mlx-cache-limit-gb", String(format: "%.1f", settings.mlxCacheLimitGB)]
         }
