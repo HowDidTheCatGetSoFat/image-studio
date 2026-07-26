@@ -50,8 +50,8 @@ enum SeedVR2RunnerSpec: JobRunnerSpec {
         job.is7B ? "seedvr2-7b" : "seedvr2-3b"
     }
 
-    static func timingLowRam(job _: SeedVR2Job) -> Bool {
-        false
+    static func timingLowRam(job: SeedVR2Job) -> Bool {
+        job.lowRam
     }
 
     static func writeMetadata(job: SeedVR2Job, seed: Int, startedAt: Date?, generatedAt: Date, path: String) {
@@ -74,6 +74,14 @@ enum SeedVR2RunnerSpec: JobRunnerSpec {
 
         if job.quantize > 0 {
             args += ["--quantize", "\(job.quantize)"]
+        }
+
+        if job.lowRam { args.append("--low-ram") }
+        // Only sent when this install declares it: --vae-tile-size is absent from
+        // published mflux, and argparse rejects the whole run rather than ignoring it.
+        // mflux also requires >= 128 and a multiple of 16, which the picker enforces.
+        if let tile = job.vaeTileSize, settings.acceptsFlag("--vae-tile-size") {
+            args += ["--vae-tile-size", "\(tile)"]
         }
 
         if settings.mlxCacheLimitGB > 0 {

@@ -106,6 +106,8 @@ class AppSettings {
         var seedVR2Quantize: Int?
         var seedVR2Scale: Int?
         var seedVR2Softness: Double?
+        var seedVR2LowRam: Bool?
+        var seedVR2VaeTileSize: Int?
         /// Notepad
         var notepadText: String?
         /// Prompt history (recorded on job enqueue)
@@ -420,6 +422,16 @@ class AppSettings {
         didSet { save() }
     }
 
+    /// Default SeedVR2 low-RAM mode.
+    var seedVR2LowRam: Bool {
+        didSet { save() }
+    }
+
+    /// Default SeedVR2 tiled-decode size in px; 0 means decode the whole frame.
+    var seedVR2VaeTileSize: Int {
+        didSet { save() }
+    }
+
     /// Stream Ideogram 4 transformer blocks from disk to reduce peak memory.
     var ideogram4LowRam: Bool {
         didSet { save() }
@@ -617,6 +629,8 @@ class AppSettings {
         seedVR2Quantize = s.seedVR2Quantize ?? 8
         seedVR2Scale = s.seedVR2Scale ?? 2
         seedVR2Softness = s.seedVR2Softness ?? 0.0
+        seedVR2LowRam = s.seedVR2LowRam ?? false
+        seedVR2VaeTileSize = s.seedVR2VaeTileSize ?? 0
         ideogram4LowRam = s.ideogram4LowRam ?? false
         ideogram4StrictValidation = s.ideogram4StrictValidation ?? false
         ideogram4CfgEnd = s.ideogram4CfgEnd
@@ -761,6 +775,8 @@ class AppSettings {
         s.seedVR2Quantize = seedVR2Quantize
         s.seedVR2Scale = seedVR2Scale
         s.seedVR2Softness = seedVR2Softness
+        s.seedVR2LowRam = seedVR2LowRam
+        s.seedVR2VaeTileSize = seedVR2VaeTileSize
         s.notepadText = notepadText
         s.promptHistory = promptHistory
         s.keepModelWarm = keepModelWarm

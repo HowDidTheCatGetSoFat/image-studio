@@ -34,6 +34,10 @@ struct SeedVR2UpscaleSheet: View {
     @State private var softness: Double
     @State private var is7B: Bool
     @State private var quantize: Int
+    /// Memory levers. SeedVR2 has no per-model Settings form — its defaults are the
+    /// AppSettings scalars this sheet writes back — so they belong here.
+    @State private var lowRam: Bool
+    @State private var vaeTileSize: Int
     /// -1 = random seed each run; otherwise a fixed integer seed (matches the
     /// generation param forms' seed convention).
     @State private var seed: Int = -1
@@ -61,6 +65,7 @@ struct SeedVR2UpscaleSheet: View {
                 softnessRow
                 modelRow
                 quantizeRow
+                memoryRow
                 seedRow
             }
             .padding(20)
@@ -141,6 +146,36 @@ struct SeedVR2UpscaleSheet: View {
         }
     }
 
+    /// Low RAM and tiled decode. A 7B 4x run decodes a latent for an 8K-ish frame with
+    /// the transformer still resident, and that decode is the peak — so these are the
+    /// only in-app remedy when it will not fit.
+    private var memoryRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $lowRam) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Low RAM").font(.subheadline).fontWeight(.medium)
+                    Text("Frees the transformer and text encoder around the run, at a speed cost.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("Tiled decode").font(.subheadline).fontWeight(.medium)
+                Spacer()
+                Picker("", selection: $vaeTileSize) {
+                    // mflux requires >= 128 and a multiple of 16.
+                    Text("Auto").tag(0)
+                    Text("512 px").tag(512)
+                    Text("384 px").tag(384)
+                    Text("256 px").tag(256)
+                }
+                .pickerStyle(.menu).labelsHidden().frame(width: 130)
+            }
+            Text("An explicit tile size also overrides the tiling Low RAM sets on its own.")
+                .font(.caption).foregroundStyle(.tertiary)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     private var seedRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 3) {
@@ -213,6 +248,8 @@ struct SeedVR2UpscaleSheet: View {
         _softness = State(initialValue: settings.seedVR2Softness)
         _is7B = State(initialValue: settings.seedVR2Use7B)
         _quantize = State(initialValue: settings.seedVR2Quantize)
+        _lowRam = State(initialValue: settings.seedVR2LowRam)
+        _vaeTileSize = State(initialValue: settings.seedVR2VaeTileSize)
     }
 
     private func loadSourceSize() {
@@ -230,6 +267,8 @@ struct SeedVR2UpscaleSheet: View {
         settings.seedVR2Softness = softness
         settings.seedVR2Use7B = is7B
         settings.seedVR2Quantize = quantize
+        settings.seedVR2LowRam = lowRam
+        settings.seedVR2VaeTileSize = vaeTileSize
 
         // One job per source, all sharing the chosen settings. A fixed seed applies
         // to every image; seed -1 lets the runner pick a fresh random seed per job.
@@ -243,6 +282,8 @@ struct SeedVR2UpscaleSheet: View {
                 softness: softness,
                 is7B: is7B,
                 quantize: quantize,
+                lowRam: lowRam,
+                vaeTileSize: vaeTileSize == 0 ? nil : vaeTileSize,
                 seed: seed,
                 board: source.board,
                 width: outW,

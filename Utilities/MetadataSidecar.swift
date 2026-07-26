@@ -479,6 +479,8 @@ nonisolated struct SeedVR2Metadata: Codable {
             scale: job.scale,
             softness: job.softness,
             quantize: job.quantize,
+            lowRam: job.lowRam,
+            vaeTileSize: job.vaeTileSize,
             seed: job.resolvedSeed ?? job.seed,
             width: job.width,
             height: job.height,
@@ -556,6 +558,9 @@ nonisolated struct SeedVR2Metadata: Codable {
     var scale: Int
     var softness: Double
     var quantize: Int
+    /// Memory settings in force; optional so older sidecars decode.
+    var lowRam: Bool?
+    var vaeTileSize: Int?
     var seed: Int
     var width: Int
     var height: Int
