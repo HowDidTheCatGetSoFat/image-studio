@@ -92,6 +92,6 @@ log when the backend has no such argument.
 
 ## Contributing back
 
-Fixes that belong to upstream's own code go upstream; our families stay here. The reasoning
-and the specific slices are in `../docs/image-studio-contribution-plan.md` in the VFX-1
-repo.
+Fixes that belong to upstream's own code go upstream; our families stay here. Upstream is
+`MLXBits/image-studio`, this fork tracks it, and anything we send goes as a small,
+self-contained pull request rather than a wall of features.
