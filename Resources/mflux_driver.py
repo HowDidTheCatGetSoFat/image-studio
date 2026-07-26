@@ -244,11 +244,23 @@ def _construct_model(req):
             return Ideogram4(model_config=ModelConfig.from_name(req["model"]), model_path=None, **kwargs)
         return Ideogram4(model_config=ModelConfig.ideogram4_fp8(), model_path=req["model"], **kwargs)
     if family == "z_image":
-        from mflux.models.z_image.variants.z_image import ZImage
-
         # Turbo vs base is selected from the app's model_variant_raw; the app always
         # sends a repo ID or saved-weights path as the model.
         variant = req.get("model_variant_raw", "z-image-turbo")
+        if req.get("controls"):
+            # A different class and a different checkpoint alias, so the app's
+            # fingerprint distinguishes it and this never reuses a plain t2i model.
+            from mflux.models.z_image.variants.controlnet.z_image_turbo_controlnet import (
+                ZImageTurboControlnet,
+            )
+
+            return ZImageTurboControlnet(
+                model_config=ModelConfig.z_image_turbo_controlnet_union_2_1(),
+                model_path=req["model"],
+                **kwargs,
+            )
+        from mflux.models.z_image.variants.z_image import ZImage
+
         config = ModelConfig.z_image_turbo() if "turbo" in variant else ModelConfig.z_image()
         return ZImage(model_config=config, model_path=req["model"], **kwargs)
     if family == "mage_flow":
@@ -369,6 +381,32 @@ def _generate_kwargs(req, seed, prompt):
             "image_strength": req.get("image_strength"),
         }
     if family == "z_image":
+        if req.get("controls"):
+            from pathlib import Path as _Path
+
+            from mflux.models.z_image.variants.controlnet.control_types import (
+                ControlSpec,
+                ControlType,
+            )
+
+            # ControlNet is guidance-free and takes no img2img reference: the controls
+            # ARE the conditioning.
+            return {
+                "seed": seed,
+                "prompt": prompt,
+                "num_inference_steps": req["steps"],
+                "height": req["height"],
+                "width": req["width"],
+                "controlnet_strength": req.get("controlnet_strength", 0.8),
+                "controls": [
+                    ControlSpec(
+                        type=ControlType(c["type"]),
+                        image_path=_Path(c["image_path"]),
+                        strength=c.get("strength", 1.0),
+                    )
+                    for c in req["controls"]
+                ],
+            }
         # generate_image resolves guidance=None → 0 for the guidance-free Turbo
         # variant and picks the scheduler per variant, so both are left implicit.
         return {

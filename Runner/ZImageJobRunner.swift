@@ -100,9 +100,10 @@ enum ZImageRunnerSpec: JobRunnerSpec {
     /// mirrors buildArgs. `modelVariantRaw` tells the driver which ModelConfig
     /// (Turbo vs base) to construct.
     static func driverRequest(job: ZImageJob, ctx: JobRunContext, settings: AppSettings) -> DriverGenerateRequest? {
-        // ControlNet has no path in the warm shared driver (it only builds plain
-        // t2i ZImage). Fall back to the CLI whenever a control is engaged.
-        guard !job.hasControls else { return nil }
+        // ControlNet stays warm too: the driver builds the ControlNet variant when the
+        // request carries controls. Iterating a control — nudging the strength, swapping
+        // the type, rewriting the prompt against one hint — is where reloading the model
+        // every run hurt most.
         // Low RAM frees the transformer and text encoder around the denoise loop, the
         // opposite of holding a model resident, so it takes the CLI path too.
         guard !job.lowRam else { return nil }
@@ -117,7 +118,7 @@ enum ZImageRunnerSpec: JobRunnerSpec {
         return DriverGenerateRequest(
             id: job.id.uuidString,
             family: "z_image",
-            fingerprint: "z_image|\(job.modelVariant.rawValue)|\(model)|q\(quantizeArg ?? 0)|\(loraKey)",
+            fingerprint: "z_image|\(job.modelVariant.rawValue)|\(model)|q\(quantizeArg ?? 0)|\(loraKey)|\(job.hasControls ? "cn" : "t2i")",
             model: model,
             quantize: quantizeArg,
             loraPaths: loras.map(\.path),
@@ -138,6 +139,12 @@ enum ZImageRunnerSpec: JobRunnerSpec {
             tePolicy: WarmTextEncoderPolicy.keep.rawValue, // resolved per-run by the controller
             cacheLimitGb: settings.mlxCacheLimitGB,
             vaeTileSize: settings.acceptsFlag("--vae-tile-size") ? job.vaeTileSize : nil,
+            controls: job.hasControls
+                ? job.controls.filter(\.isValid).map {
+                    DriverControl(type: $0.type.rawValue, imagePath: $0.hintImagePath, strength: $0.strength)
+                }
+                : nil,
+            controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
             modelVariantRaw: job.modelVariant.rawValue,
             modelLabel: job.modelVariant.displayName
         )

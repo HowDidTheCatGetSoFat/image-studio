@@ -26,6 +26,13 @@ struct DriverOutput: Codable {
     let path: String
 }
 
+/// One ControlNet input as the driver receives it, mirroring mflux's ControlSpec.
+struct DriverControl: Codable, Hashable {
+    var type: String
+    var imagePath: String
+    var strength: Double
+}
+
 struct DriverGenerateRequest: Codable {
     var cmd: String = "generate"
     var id: String
@@ -67,6 +74,11 @@ struct DriverGenerateRequest: Codable {
     /// families whose warm path honours it, and applied per request so it can never
     /// stick to the resident model.
     var vaeTileSize: Int?
+    /// ControlNet specs for the families whose warm path builds a control model.
+    /// Present means the driver must construct the ControlNet variant rather than
+    /// the plain one, so it also belongs in the fingerprint.
+    var controls: [DriverControl]?
+    var controlnetStrength: Double?
     /// App-only: `FluxModelVariant.rawValue`, compared on model-picker
     /// switches to trigger proactive eviction.
     var modelVariantRaw: String
