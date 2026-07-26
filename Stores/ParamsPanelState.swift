@@ -108,6 +108,11 @@ final class ParamsPanelState {
         // Absent from every sidecar written before this existed, and from every
         // other family's, so it must default off rather than carry over.
         matchSourceDimensions = meta.matchSourceDimensions ?? false
+        // An edit is only reproducible with its references, and its prompt is an
+        // instruction ("make her wear the glasses") that means nothing to txt2img,
+        // so the mode follows what the sidecar recorded.
+        editImagePaths = meta.editImagePaths ?? []
+        isEditMode = !editImagePaths.isEmpty
         imagePath = meta.imagePath
         imageStrength = meta.imageStrength
         loras = meta.loras
