@@ -35,6 +35,11 @@ final class Krea2Job: Identifiable {
     var controls: [ControlEntry]
     /// Depth ControlNet merge strength (`--controlnet-strength`, default 1.0).
     var controlnetStrength: Double
+    /// The depth hint is ALREADY a depth map — a Blender depth pass, or one map
+    /// reused across shots to keep them consistent — rather than a photo to estimate
+    /// from. Routes the hint to `--depth-image-path`, so mflux uses it verbatim and
+    /// never loads Depth Pro.
+    var depthIsPrecomputed: Bool
     /// Output subfolder within the global output directory. Empty string = root.
     var board: String
 
@@ -90,6 +95,7 @@ final class Krea2Job: Identifiable {
         imageStrength: Double = 0.75,
         controls: [ControlEntry] = [],
         controlnetStrength: Double = 1.0,
+        depthIsPrecomputed: Bool = false,
         board: String = "Default",
         createdAt: Date = Date()
     ) {
@@ -108,6 +114,7 @@ final class Krea2Job: Identifiable {
         self.imageStrength = imageStrength
         self.controls = controls
         self.controlnetStrength = controlnetStrength
+        self.depthIsPrecomputed = depthIsPrecomputed
         self.board = board
         status = .pending
         log = ""
@@ -121,7 +128,7 @@ extension Krea2Job: Codable {
     enum CodingKeys: String, CodingKey {
         case id, prompt, negativePrompt
         case width, height, seed, seeds, steps, guidance, quantize, loras, imagePath, imageStrength, board
-        case controls, controlnetStrength
+        case controls, controlnetStrength, depthIsPrecomputed
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
     }
@@ -144,6 +151,7 @@ extension Krea2Job: Codable {
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             controls: (try? c.decode([ControlEntry].self, forKey: .controls)) ?? [],
             controlnetStrength: (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0,
+            depthIsPrecomputed: (try? c.decode(Bool.self, forKey: .depthIsPrecomputed)) ?? false,
             board: (try? c.decode(String.self, forKey: .board)) ?? "Default",
             createdAt: (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
         )
@@ -175,6 +183,7 @@ extension Krea2Job: Codable {
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(controls, forKey: .controls)
         try c.encode(controlnetStrength, forKey: .controlnetStrength)
+        try c.encode(depthIsPrecomputed, forKey: .depthIsPrecomputed)
         try c.encode(board, forKey: .board)
         try c.encode(status, forKey: .status)
         try c.encode(log, forKey: .log)

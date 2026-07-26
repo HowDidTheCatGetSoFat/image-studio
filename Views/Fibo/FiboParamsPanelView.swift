@@ -66,6 +66,28 @@ struct FiboParamsPanelView: View {
             ) {
                 maskSection
             }
+            Divider()
+            SectionContainerView(
+                title: "Output size",
+                info: "FIBO Edit generates at the source image's own size, so a phone photo "
+                    + "means a full-resolution render. Generating smaller is much faster. For "
+                    + "background removal the colour comes from the original either way, but "
+                    + "the cut-out's alpha is upsampled back from the smaller matte, so edges "
+                    + "get softer."
+            ) {
+                Picker("", selection: Binding(
+                    get: { params.editScale ?? 1.0 },
+                    set: { params.editScale = $0 >= 1.0 ? nil : $0 }
+                )) {
+                    Text("Source size").tag(1.0)
+                    Text("75%").tag(0.75)
+                    Text("50%").tag(0.5)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Output size relative to the source image")
+            }
+
             if params.variant.isFiboEditRMBG {
                 Divider()
                 SectionContainerView(

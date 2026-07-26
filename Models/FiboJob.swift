@@ -35,6 +35,12 @@ final class FiboJob: Identifiable {
     /// nil decodes the whole frame. Note mflux already installs a default tiled decode
     /// whenever `--low-ram` is on, so Low RAM alone tiles at its own size.
     var vaeTileSize: Int?
+    /// FIBO Edit only: generate at this fraction of the source image's size, sent as
+    /// mflux's scale-factor form (`--width 0.5x`, with the other axis auto-computed).
+    /// nil generates at the source's own size, which for a phone photo means a
+    /// 4032x3024 render. Note RMBG upsamples the matte back to the source before
+    /// compositing, so a smaller size costs alpha precision, not output resolution.
+    var editScale: Double?
     /// For txt2img variants: an optional init image for img2img (empty = pure
     /// text-to-image). For ``.fiboEdit``: the REQUIRED source image to edit.
     var imagePath: String
@@ -100,6 +106,7 @@ final class FiboJob: Identifiable {
         quantize: Int = 8,
         lowRam: Bool = false,
         vaeTileSize: Int? = nil,
+        editScale: Double? = nil,
         imagePath: String = "",
         imageStrength: Double = 0.75,
         maskPath: String = "",
@@ -120,6 +127,7 @@ final class FiboJob: Identifiable {
         self.quantize = quantize
         self.lowRam = lowRam
         self.vaeTileSize = vaeTileSize
+        self.editScale = editScale
         self.imagePath = imagePath
         self.imageStrength = imageStrength
         self.maskPath = maskPath
@@ -136,7 +144,7 @@ final class FiboJob: Identifiable {
 extension FiboJob: Codable {
     enum CodingKeys: String, CodingKey {
         case id, modelVariant, prompt, negativePrompt
-        case width, height, seed, seeds, steps, guidance, quantize, lowRam, vaeTileSize
+        case width, height, seed, seeds, steps, guidance, quantize, lowRam, vaeTileSize, editScale
         case imagePath, imageStrength, maskPath, emitMatte, board
         case status, log, outputPath, resolvedSeed, thumbnailData
         case currentStep, totalSteps, createdAt, startedAt, completedAt
@@ -158,6 +166,7 @@ extension FiboJob: Codable {
             quantize: (try? c.decode(Int.self, forKey: .quantize)) ?? 8,
             lowRam: (try? c.decode(Bool.self, forKey: .lowRam)) ?? false,
             vaeTileSize: try? c.decode(Int.self, forKey: .vaeTileSize),
+            editScale: try? c.decode(Double.self, forKey: .editScale),
             imagePath: (try? c.decode(String.self, forKey: .imagePath)) ?? "",
             imageStrength: (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75,
             maskPath: (try? c.decode(String.self, forKey: .maskPath)) ?? "",
@@ -191,6 +200,7 @@ extension FiboJob: Codable {
         try c.encode(quantize, forKey: .quantize)
         try c.encode(lowRam, forKey: .lowRam)
         try c.encodeIfPresent(vaeTileSize, forKey: .vaeTileSize)
+        try c.encodeIfPresent(editScale, forKey: .editScale)
         try c.encode(imagePath, forKey: .imagePath)
         try c.encode(imageStrength, forKey: .imageStrength)
         try c.encode(maskPath, forKey: .maskPath)

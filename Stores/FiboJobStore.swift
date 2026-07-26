@@ -58,6 +58,7 @@ final class FiboJobStore {
                 quantize: batchJob.quantize,
                 lowRam: batchJob.lowRam,
                 vaeTileSize: batchJob.vaeTileSize,
+                editScale: batchJob.editScale,
                 imagePath: batchJob.imagePath,
                 imageStrength: batchJob.imageStrength,
                 board: batchJob.board,

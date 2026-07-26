@@ -17,6 +17,7 @@ struct Krea2FormState: Codable {
     var imageStrength: Double = 0.75
     var controls: [ControlEntry] = []
     var controlnetStrength: Double = 1.0
+    var depthIsPrecomputed: Bool = false
     var board: String = ""
 
     init() {}
@@ -35,6 +36,7 @@ struct Krea2FormState: Codable {
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
         controls = (try? c.decode([ControlEntry].self, forKey: .controls)) ?? []
         controlnetStrength = (try? c.decode(Double.self, forKey: .controlnetStrength)) ?? 1.0
+        depthIsPrecomputed = (try? c.decode(Bool.self, forKey: .depthIsPrecomputed)) ?? false
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -57,6 +59,9 @@ final class Krea2ParamsPanelState {
     var imageStrength: Double = 0.75
     var controls: [ControlEntry] = []
     var controlnetStrength: Double = 1.0
+    /// The depth hint is already a depth map, so it is used verbatim rather than
+    /// estimated from. Persisted with the form: it describes the hint the user has.
+    var depthIsPrecomputed: Bool = false
     var board: String = ""
 
     var canGenerate: Bool {
@@ -81,6 +86,7 @@ final class Krea2ParamsPanelState {
             // behind a hidden panel).
             controls = settings.hasKrea2Controlnet ? s.controls : []
             controlnetStrength = s.controlnetStrength
+            depthIsPrecomputed = s.depthIsPrecomputed
             board = s.board
             loras = s.loras.isEmpty ? library.defaultLoras(for: .krea2) : s.loras
             seed = -1
@@ -112,6 +118,7 @@ final class Krea2ParamsPanelState {
         s.imageStrength = imageStrength
         s.controls = controls
         s.controlnetStrength = controlnetStrength
+        s.depthIsPrecomputed = depthIsPrecomputed
         s.board = board
         return s
     }
@@ -142,6 +149,7 @@ final class Krea2ParamsPanelState {
         imageStrength = meta.imageStrength ?? 0.75
         controls = meta.controls ?? []
         controlnetStrength = meta.controlnetStrength ?? 1.0
+        depthIsPrecomputed = meta.depthIsPrecomputed ?? false
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -168,6 +176,7 @@ final class Krea2ParamsPanelState {
             imageStrength: imageStrength,
             controls: controls,
             controlnetStrength: controlnetStrength,
+            depthIsPrecomputed: depthIsPrecomputed,
             board: board
         )
         if count > 1 {

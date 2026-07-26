@@ -105,6 +105,7 @@ nonisolated struct Krea2Metadata: Codable {
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             controls: job.hasControls ? job.controls.filter { $0.isValid } : nil,
             controlnetStrength: job.hasControls ? job.controlnetStrength : nil,
+            depthIsPrecomputed: job.hasControls ? job.depthIsPrecomputed : nil,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -125,6 +126,9 @@ nonisolated struct Krea2Metadata: Codable {
     var imageStrength: Double?
     var controls: [ControlEntry]?
     var controlnetStrength: Double?
+    /// The depth hint was a ready-made map (`--depth-image-path`) rather than a
+    /// photo mflux estimated depth from. Optional so older sidecars decode.
+    var depthIsPrecomputed: Bool?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?
@@ -325,6 +329,7 @@ nonisolated struct FiboMetadata: Codable {
             imageStrength: job.imagePath.isEmpty ? nil : job.imageStrength,
             maskPath: (job.modelVariant.isFiboEdit && !job.maskPath.isEmpty) ? job.maskPath : nil,
             emitMatte: job.modelVariant.isFiboEditRMBG ? job.emitMatte : nil,
+            editScale: job.modelVariant.isFiboEdit ? job.editScale : nil,
             board: job.board.isEmpty ? nil : job.board,
             generatedAt: job.completedAt ?? Date(),
             startedAt: job.startedAt,
@@ -354,6 +359,9 @@ nonisolated struct FiboMetadata: Codable {
     var maskPath: String?
     /// FIBO Edit (RMBG): whether the raw grayscale matte was written too.
     var emitMatte: Bool?
+    /// FIBO Edit: the fraction of the source size the image was generated at.
+    /// nil means the source's own size. Optional so older sidecars decode.
+    var editScale: Double?
     var board: String?
     var generatedAt: Date
     var startedAt: Date?

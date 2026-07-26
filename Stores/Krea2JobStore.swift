@@ -58,6 +58,7 @@ final class Krea2JobStore {
                 loras: batchJob.loras,
                 controls: batchJob.controls,
                 controlnetStrength: batchJob.controlnetStrength,
+                depthIsPrecomputed: batchJob.depthIsPrecomputed,
                 board: batchJob.board,
                 createdAt: batchJob.createdAt
             )

@@ -203,6 +203,11 @@ enum FiboRunnerSpec: JobRunnerSpec {
         args += ["--model", model]
 
         args += ["--image-path", job.imagePath]
+        // Generate at a fraction of the source instead of its full size. Only --width
+        // is sent: mflux auto-computes the other axis, which keeps the aspect exact.
+        if let scale = job.editScale, scale > 0, scale < 1 {
+            args += ["--width", String(format: "%gx", scale)]
+        }
         if !job.maskPath.isEmpty {
             args += ["--mask-path", job.maskPath]
         }

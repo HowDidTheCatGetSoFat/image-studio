@@ -162,12 +162,18 @@ enum Krea2RunnerSpec: JobRunnerSpec {
 
         // Depth ControlNet and img2img both claim --image-path and are mutually
         // exclusive (add_depth_arguments registers NO --image-strength). A valid
-        // depth control routes the raw hint to --image-path (mflux computes depth)
-        // and adds the required checkpoint + global strength; otherwise fall back
-        // to the plain img2img path.
+        // depth control adds the required checkpoint + global strength; otherwise fall
+        // back to the plain img2img path.
+        //
+        // The hint reaches ONE of two flags, and only the user knows which is right:
+        // --image-path has mflux estimate depth from a photo with Depth Pro, while
+        // --depth-image-path takes a map that already IS depth and uses it verbatim.
+        // Feeding a ready-made map to the estimator would have it read the map as a
+        // picture, which is why this is a choice rather than something to infer.
         if let depth = job.controls.first(where: { $0.isValid }) {
             args += ["--controlnet-path", settings.krea2DepthControlnetPath]
-            args += ["--image-path", depth.hintImagePath]
+            let usePrecomputed = job.depthIsPrecomputed && settings.acceptsFlag("--depth-image-path")
+            args += [usePrecomputed ? "--depth-image-path" : "--image-path", depth.hintImagePath]
             args += ["--controlnet-strength", String(format: "%.2f", job.controlnetStrength)]
         } else if !job.imagePath.isEmpty {
             args += [

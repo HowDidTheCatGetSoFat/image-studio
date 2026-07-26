@@ -92,9 +92,10 @@ struct Krea2ParamsPanelView: View {
         if depthActive || (settings.hasKrea2Controlnet && params.imagePath.isEmpty) {
             SectionContainerView(
                 title: "Depth ControlNet",
-                info: "Lock the composition to a reference's depth. Drop the raw image — mflux "
-                    + "computes the depth map (DepthPro) and steers Krea 2 to match it. Mutually "
-                    + "exclusive with img2img above."
+                info: "Lock the composition to a reference's depth. Drop a raw image and mflux "
+                    + "computes the depth map (DepthPro) for you, or drop a map that already is "
+                    + "depth — a Blender pass, or one reused across shots to keep them consistent "
+                    + "— and tick the box so it is used as-is. Mutually exclusive with img2img above."
             ) {
                 VStack(alignment: .leading, spacing: 8) {
                     if !settings.krea2DepthControlnetResolved {
@@ -109,6 +110,17 @@ struct Krea2ParamsPanelView: View {
                         maxControls: 1,
                         globalStrengthLabel: "Depth strength"
                     )
+                    // Only the user knows which kind of image they dropped: feeding a
+                    // ready-made map to the estimator would have it read the map as a
+                    // photo, so this is a choice rather than something to detect.
+                    if settings.acceptsFlag("--depth-image-path") {
+                        Toggle(isOn: $params.depthIsPrecomputed) {
+                            Text("This is already a depth map").font(.caption)
+                        }
+                        .toggleStyle(.checkbox)
+                        .disabled(params.controls.allSatisfy { !$0.isValid })
+                        .accessibilityHint("Use the dropped image verbatim instead of estimating depth from it")
+                    }
                 }
             }
 

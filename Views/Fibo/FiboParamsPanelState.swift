@@ -18,6 +18,7 @@ struct FiboFormState: Codable {
     var imageStrength: Double = 0.75
     var maskPath: String = ""
     var emitMatte: Bool = false
+    var editScale: Double?
     var board: String = ""
 
     init() {}
@@ -39,6 +40,7 @@ struct FiboFormState: Codable {
         imageStrength = (try? c.decode(Double.self, forKey: .imageStrength)) ?? 0.75
         maskPath = (try? c.decode(String.self, forKey: .maskPath)) ?? ""
         emitMatte = (try? c.decode(Bool.self, forKey: .emitMatte)) ?? false
+        editScale = try? c.decode(Double.self, forKey: .editScale)
         board = (try? c.decode(String.self, forKey: .board)) ?? ""
     }
 }
@@ -67,6 +69,7 @@ final class FiboParamsPanelState {
     var imageStrength: Double = 0.75
     var maskPath: String = ""
     var emitMatte: Bool = false
+    var editScale: Double?
     var board: String = ""
     /// Mirrors Settings -> Models for the picked variant, refreshed at submit time by
     /// ``applyMemoryDefaults(settings:)`` — `applyDefaults` runs once at launch and
@@ -155,6 +158,7 @@ final class FiboParamsPanelState {
             imageStrength = s.imageStrength
             maskPath = s.maskPath
             emitMatte = s.emitMatte
+            editScale = s.editScale
             board = s.board
             seed = -1
             return
@@ -167,6 +171,7 @@ final class FiboParamsPanelState {
         height = d.height
         maskPath = ""
         emitMatte = false
+        editScale = nil
         board = settings.defaultBoard
         seed = -1
     }
@@ -195,6 +200,7 @@ final class FiboParamsPanelState {
         s.imageStrength = imageStrength
         s.maskPath = maskPath
         s.emitMatte = emitMatte
+        s.editScale = editScale
         s.board = board
         return s
     }
@@ -230,6 +236,7 @@ final class FiboParamsPanelState {
         imageStrength = meta.imageStrength ?? 0.75
         maskPath = meta.maskPath ?? ""
         emitMatte = meta.emitMatte ?? false
+        editScale = meta.editScale
         board = meta.board ?? ""
         batchSeeds = []
         seed = newSeed ? -1 : meta.seed
@@ -255,6 +262,7 @@ final class FiboParamsPanelState {
             quantize: quantize,
             lowRam: lowRam,
             vaeTileSize: vaeTileSize,
+            editScale: isEdit ? editScale : nil,
             imagePath: imagePath,
             imageStrength: imageStrength,
             maskPath: isEdit ? maskPath : "",
